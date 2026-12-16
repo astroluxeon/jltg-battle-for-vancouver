@@ -26,7 +26,7 @@ export class GameService {
     savedGame: SavedGame,
     private readonly persist: (game: SavedGame) => Promise<void>,
     private readonly reload: () => Promise<SavedGame>,
-    private readonly defaultFile = DEFAULT_FILE
+    private readonly defaultGame: string | (() => GameState) = DEFAULT_FILE
   ) {
     this.data = structuredClone(savedGame.data);
     this.undoStack = structuredClone(savedGame.undoStack);
@@ -43,8 +43,9 @@ export class GameService {
   }
 
   public async initializeNewGame(): Promise<void> {
-    const data = await fs.readFile(this.defaultFile, 'utf-8');
-    this.data = JSON.parse(data);
+    this.data = typeof this.defaultGame === 'string'
+      ? JSON.parse(await fs.readFile(this.defaultGame, 'utf-8'))
+      : structuredClone(this.defaultGame());
     this.undoStack = [];
 
     for (let i = 0; i < ACTIVE_DECK_SIZE; i++) {
