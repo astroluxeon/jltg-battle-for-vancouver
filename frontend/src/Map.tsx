@@ -3,7 +3,7 @@ import {io} from 'socket.io-client';
 import {TransformWrapper, TransformComponent} from "react-zoom-pan-pinch";
 import {Region, Team} from '../../shared/types';
 import {vancouverMapData} from './map-data';
-import {SERVER_URL} from './config';
+import {SERVER_URL} from './server-url';
 
 export default function Map({gameId}: {gameId: string}) {
   const API_BASE_URL = `${SERVER_URL}/api/games/${encodeURIComponent(gameId)}`;
@@ -11,7 +11,7 @@ export default function Map({gameId}: {gameId: string}) {
   const [selectedRegion, setSelectedRegion] = useState<Region | null>(null);
 
   useEffect(() => {
-    const socket = io(SERVER_URL, {auth: {gameId}});
+    const socket = io(SERVER_URL || window.location.origin, {auth: {gameId}});
 
     socket.on('gameStateUpdate', (data) => {
       setRegions(data.regions);

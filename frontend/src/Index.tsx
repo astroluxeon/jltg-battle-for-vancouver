@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import type {SubmitEvent} from 'react';
-import {SERVER_URL} from './config';
+import {SERVER_URL} from './server-url';
 import {normalizeGameId} from '../../shared/game-id';
 
 export default function Index({onSelect}: {onSelect: (id: string) => void}) {

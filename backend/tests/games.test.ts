@@ -116,7 +116,12 @@ test('server leaves saves unread until requested and loads only the supplied gam
   t.after(() => new Promise<void>(resolve => io.close(() => resolve())));
   const address = server.address();
   assert.ok(address && typeof address !== 'string');
-  const base = `http://127.0.0.1:${address.port}/api`;
+  const origin = `http://127.0.0.1:${address.port}`;
+  const base = `${origin}/api`;
+  const health = await fetch(`${origin}/health`);
+  assert.equal(health.status, 200);
+  assert.equal(health.headers.get('cache-control'), 'no-store');
+  assert.equal((await health.text()).trim(), 'bfv-health-ok');
   assert.equal((await fetch(`${base}/data`)).status, 404);
   assert.equal(store.getGame('OI7K4X'), undefined);
 

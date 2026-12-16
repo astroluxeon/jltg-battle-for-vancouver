@@ -18,6 +18,10 @@ export interface SavedGame {
   undoStack: ChallengeState[];
 }
 
+export function emptySave(): SavedGame {
+  return {data: {regions: {}, challenges: [], battles: []}, undoStack: []};
+}
+
 export class GameService {
   private data: GameState;
   private undoStack: ChallengeState[];
@@ -126,7 +130,7 @@ export class GameService {
   }
 
   public async claimRegion(id: string, team: Team): Promise<void> {
-    const region = this.data.regions[id];
+    const region = Object.hasOwn(this.data.regions, id) ? this.data.regions[id] : undefined;
 
     if (region) {
       if (region.lock !== 'NONE') return;
@@ -139,7 +143,7 @@ export class GameService {
   }
 
   public async lockRegion(id: string, lock: Lock): Promise<void> {
-    const region = this.data.regions[id];
+    const region = Object.hasOwn(this.data.regions, id) ? this.data.regions[id] : undefined;
 
     if (region) {
       region.lock = lock;

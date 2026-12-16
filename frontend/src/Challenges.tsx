@@ -1,7 +1,7 @@
 import {useEffect, useState} from 'react';
 import {io} from 'socket.io-client';
 import {Challenge, Team} from '../../shared/types';
-import {SERVER_URL} from './config';
+import {SERVER_URL} from './server-url';
 
 export default function Challenges({gameId}: {gameId: string}) {
   const API_BASE_URL = `${SERVER_URL}/api/games/${encodeURIComponent(gameId)}`;
@@ -9,7 +9,7 @@ export default function Challenges({gameId}: {gameId: string}) {
   const [battles, setBattles] = useState<Challenge[]>([]);
 
   useEffect(() => {
-    const socket = io(SERVER_URL, {auth: {gameId}});
+    const socket = io(SERVER_URL || window.location.origin, {auth: {gameId}});
 
     socket.on('gameStateUpdate', (data) => {
       setChallenges(data.challenges);

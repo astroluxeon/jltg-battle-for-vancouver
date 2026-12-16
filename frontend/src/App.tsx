@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {SERVER_URL} from './config';
+import {SERVER_URL} from './server-url';
 import './App.css'
 import Map from './Map';
 import Challenges from './Challenges';
@@ -11,7 +11,7 @@ function App() {
   const API_BASE_URL = `${SERVER_URL}/api/games/${encodeURIComponent(gameId ?? '')}`;
 
   const handleReset = () => {
-    const keyword = window.prompt("To reset the game, enter \"bloodorange\" below:");
+    const keyword = window.prompt('Enter the organizer reset key.');
 
     if (keyword !== null) {
       fetch(`${API_BASE_URL}/reset`, {
