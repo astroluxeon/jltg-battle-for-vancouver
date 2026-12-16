@@ -22,30 +22,36 @@ function blobPath(id: string) {
   return `games/${id}.json`;
 }
 
-export const blobStorage: GameStorage = {
-  async read(id) {
-    const blob = await get(blobPath(id), {access: 'private', useCache: false});
-    if (!blob) return undefined;
-    if (!blob.stream) throw new Error('Game data was missing from the Blob response.');
-    const record: GameRecord = await new Response(blob.stream).json();
-    return {record, etag: blob.blob.etag};
-  },
-  async write(id, record, expectedEtag) {
-    try {
-      await put(blobPath(id), JSON.stringify(record), {
-        access: 'private',
-        contentType: 'application/json',
-        allowOverwrite: expectedEtag !== undefined,
-        ifMatch: expectedEtag,
-      });
-      return true;
-    } catch (error) {
-      if (error instanceof BlobPreconditionFailedError) return false;
-      if (expectedEtag === undefined && await blobStorage.read(id).catch(() => undefined)) return false;
-      throw error;
-    }
-  },
-};
+export function createBlobStorage(token?: string): GameStorage {
+  const storage: GameStorage = {
+    async read(id) {
+      const blob = await get(blobPath(id), {access: 'private', useCache: false, token});
+      if (!blob) return undefined;
+      if (!blob.stream) throw new Error('Game data was missing from the Blob response.');
+      const record: GameRecord = await new Response(blob.stream).json();
+      return {record, etag: blob.blob.etag};
+    },
+    async write(id, record, expectedEtag) {
+      try {
+        await put(blobPath(id), JSON.stringify(record), {
+          access: 'private',
+          contentType: 'application/json',
+          allowOverwrite: expectedEtag !== undefined,
+          ifMatch: expectedEtag,
+          token,
+        });
+        return true;
+      } catch (error) {
+        if (error instanceof BlobPreconditionFailedError) return false;
+        if (expectedEtag === undefined && await storage.read(id).catch(() => undefined)) return false;
+        throw error;
+      }
+    },
+  };
+  return storage;
+}
+
+export const blobStorage = createBlobStorage();
 
 export function gameSnapshot(record: GameRecord): GameSnapshot {
   const {regions, challenges, battles} = record.save.data;

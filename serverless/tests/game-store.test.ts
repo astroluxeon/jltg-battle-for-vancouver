@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {createGame, saveMove} from '../game-store';
+import {importSaves} from '../import-saves';
 import {memoryStorage} from './memory-storage';
 
 test('creates isolated games and retries a collision without overwriting a save', async () => {
@@ -46,4 +47,17 @@ test('undo history and rejected actions are stored alongside the game snapshot',
   const rejected = await saveMove(storage, id, randomUUID(), {type: 'undo'});
   assert.equal(rejected?.receipt?.error, 'There is no action to undo.');
   assert.deepEqual((await storage.read(id))?.record.receipts[rejected!.receipt!.id]?.receipt, rejected?.receipt);
+});
+
+test('imports existing game IDs and undo history without replacing a cloud save', async () => {
+  const local = memoryStorage();
+  const cloud = memoryStorage();
+  const {id} = await createGame(local, () => 'OI7K4X');
+  await saveMove(local, id, randomUUID(), {type: 'startBattle'});
+  const source = (await local.read(id))!.record.save;
+  assert.deepEqual(await importSaves(cloud, {oi7k4x: source}), {imported: [id], skipped: []});
+  assert.deepEqual((await cloud.read(id))?.record.save, source);
+  await saveMove(cloud, id, randomUUID(), {type: 'undo'});
+  assert.deepEqual(await importSaves(cloud, {OI7K4X: source}), {imported: [], skipped: [id]});
+  assert.equal((await cloud.read(id))?.record.save.undoStack.length, 0);
 });
