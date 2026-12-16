@@ -1,30 +1,12 @@
-import React, {useState, useEffect, useMemo} from 'react';
-import {io} from 'socket.io-client';
+import React, {useState, useMemo} from 'react';
 import {TransformWrapper, TransformComponent} from "react-zoom-pan-pinch";
 import {Region, Team} from '../../shared/types';
+import type {Move} from '../../shared/game-events';
 import {vancouverMapData} from './map-data';
-import {SERVER_URL} from './config';
 
-export default function Map({gameId}: {gameId: string}) {
-  const API_BASE_URL = `${SERVER_URL}/api/games/${encodeURIComponent(gameId)}`;
-  const [regions, setRegions] = useState<Region[]>([]);
-  const [selectedRegion, setSelectedRegion] = useState<Region | null>(null);
-
-  useEffect(() => {
-    const socket = io(SERVER_URL, {auth: {gameId}});
-
-    socket.on('gameStateUpdate', (data) => {
-      setRegions(data.regions);
-      setSelectedRegion(currentSelected => {
-        if (!currentSelected) return null;
-        return data.regions.find((r: Region) => r.id === currentSelected.id) || null;
-      });
-    });
-
-    return () => {
-      socket.disconnect();
-    };
-  }, [gameId]);
+export default function Map({regions, submit, busy}: {regions: Region[]; submit: (move: Move) => void; busy: boolean}) {
+  const [selectedRegionId, setSelectedRegionId] = useState<string | null>(null);
+  const selectedRegion = regions.find(region => region.id === selectedRegionId);
 
   const redScore = useMemo(() => {
     return regions.filter(r => r.team === 'RED').length;
@@ -33,39 +15,25 @@ export default function Map({gameId}: {gameId: string}) {
     return regions.filter(r => r.team === 'BLUE').length;
   }, [regions]);
 
-  const updateRegion = (url: string) => {
-    if (selectedRegion) {
-      fetch(`${API_BASE_URL}/regions/${selectedRegion.id}/${url}`, { method: 'POST' });
-    }
-  };
-
   const handleClaim = (event: React.MouseEvent<SVGElement>) => {
     const target = event.target as SVGElement;
     if (target.id && target.id !== 'vancouver-neighborhoods') {
       const clickedRegion = regions.find(r => r.id === target.id);
       if (clickedRegion) {
-        setSelectedRegion(clickedRegion);
+        setSelectedRegionId(clickedRegion.id);
       }
     }
   };
 
   const handleTeamSelect = (team: Team) => {
-    updateRegion(`claim?team=${team}`);
-    setSelectedRegion(null);
+    if (selectedRegion) submit({type: 'claimRegion', id: selectedRegion.id, team});
+    setSelectedRegionId(null);
   };
 
   const handleLock = () => {
-    switch (selectedRegion?.lock) {
-      case "NONE":
-        updateRegion(`lock?lock=LOCK`);
-        break;
-      case "LOCK":
-        updateRegion(`lock?lock=BATTLE`);
-        break;
-      case "BATTLE":
-        updateRegion(`lock?lock=NONE`);
-        break;
-    }
+    if (!selectedRegion) return;
+    const lock = {NONE: 'LOCK', LOCK: 'BATTLE', BATTLE: 'NONE'} as const;
+    submit({type: 'lockRegion', id: selectedRegion.id, lock: lock[selectedRegion.lock]});
   };
 
   const getRegionColor = (id: string) => {
@@ -229,6 +197,7 @@ export default function Map({gameId}: {gameId: string}) {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                 <button
                   onClick={handleLock}
+                  disabled={busy}
                   style={{
                     margin: 0,
                     padding: '6px 12px',
@@ -250,7 +219,7 @@ export default function Map({gameId}: {gameId: string}) {
             </div>
 
             <button
-              onClick={() => setSelectedRegion(null)}
+              onClick={() => setSelectedRegionId(null)}
               style={{
                 width: '32px', height: '32px', borderRadius: '16px',
                 border: 'none', backgroundColor: '#e2e8f0', color: '#475569',
@@ -266,7 +235,7 @@ export default function Map({gameId}: {gameId: string}) {
           <div style={{ display: 'flex', gap: '12px' }}>
             <button
               onClick={() => handleTeamSelect('RED')}
-              disabled={selectedRegion.lock !== 'NONE'}
+              disabled={busy || selectedRegion.lock !== 'NONE'}
               style={{
                 flex: 1, padding: '12px', borderRadius: '9999px', border: 'none',
                 backgroundColor: selectedRegion.lock !== 'NONE' ? '#fca5a5' : '#ef4444',
@@ -279,7 +248,7 @@ export default function Map({gameId}: {gameId: string}) {
             </button>
             <button
               onClick={() => handleTeamSelect('BLUE')}
-              disabled={selectedRegion.lock !== 'NONE'}
+              disabled={busy || selectedRegion.lock !== 'NONE'}
               style={{
                 flex: 1, padding: '12px', borderRadius: '9999px', border: 'none',
                 backgroundColor: selectedRegion.lock !== 'NONE' ? '#93c5fd' : '#3b82f6',
@@ -292,7 +261,7 @@ export default function Map({gameId}: {gameId: string}) {
             </button>
             <button
               onClick={() => handleTeamSelect('NONE')}
-              disabled={selectedRegion.lock !== 'NONE'}
+              disabled={busy || selectedRegion.lock !== 'NONE'}
               style={{
                 flex: 1, padding: '12px', borderRadius: '9999px', border: 'none',
                 backgroundColor: selectedRegion.lock !== 'NONE' ? '#e2e8f0' : '#cbd5e1',

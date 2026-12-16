@@ -1,9 +1,9 @@
 import {useState} from 'react';
 import type {SubmitEvent} from 'react';
-import {SERVER_URL} from './config';
 import {normalizeGameId} from '../../shared/game-id';
+import {enterGame, type GameSelection} from './game-api';
 
-export default function Index({onSelect}: {onSelect: (id: string) => void}) {
+export default function Index({onSelect}: {onSelect: (game: GameSelection) => void}) {
   const [gameId, setGameId] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -12,18 +12,7 @@ export default function Index({onSelect}: {onSelect: (id: string) => void}) {
     setLoading(true);
     setError('');
     try {
-      const id = normalizeGameId(gameId);
-      const response = await fetch(createNew
-        ? `${SERVER_URL}/api/games`
-        : `${SERVER_URL}/api/games/${encodeURIComponent(id)}/data`,
-      {method: createNew ? 'POST' : 'GET'});
-      if (!response.ok) {
-        throw new Error(response.status === 404
-          ? 'Game not found. Check the game ID and try again.'
-          : 'Unable to load the game. Please try again.');
-      }
-      const result = await response.json();
-      onSelect(createNew ? result.id : id);
+      onSelect(await enterGame(createNew ? undefined : normalizeGameId(gameId)));
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Unable to connect to the server.');
     } finally {

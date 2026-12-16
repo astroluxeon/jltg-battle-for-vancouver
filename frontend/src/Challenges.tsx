@@ -1,36 +1,23 @@
-import {useEffect, useState} from 'react';
-import {io} from 'socket.io-client';
 import {Challenge, Team} from '../../shared/types';
-import {SERVER_URL} from './config';
+import type {Move} from '../../shared/game-events';
 
-export default function Challenges({gameId}: {gameId: string}) {
-  const API_BASE_URL = `${SERVER_URL}/api/games/${encodeURIComponent(gameId)}`;
-  const [challenges, setChallenges] = useState<Challenge[]>([]);
-  const [battles, setBattles] = useState<Challenge[]>([]);
-
-  useEffect(() => {
-    const socket = io(SERVER_URL, {auth: {gameId}});
-
-    socket.on('gameStateUpdate', (data) => {
-      setChallenges(data.challenges);
-      setBattles(data.battles);
-    });
-
-    return () => {
-      socket.disconnect();
-    };
-  }, [gameId]);
+export default function Challenges({challenges, battles, submit, busy}: {
+  challenges: Challenge[];
+  battles: Challenge[];
+  submit: (move: Move) => void;
+  busy: boolean;
+}) {
 
   const handleCompleteChallenge = (challenge: Challenge, team: Team) => {
-    fetch(`${API_BASE_URL}/challenges/${challenge.id}?team=${team}`, { method: 'POST' });
+    submit({type: 'completeChallenge', id: challenge.id, team});
   };
 
   const handleStartBattle = () => {
-    fetch(`${API_BASE_URL}/battles/new`, { method: 'POST' });
+    submit({type: 'startBattle'});
   };
 
   const handleCompleteBattle = (challenge: Challenge, team: Team) => {
-    fetch(`${API_BASE_URL}/battles/${challenge.id}?team=${team}`, { method: 'POST' });
+    submit({type: 'completeBattle', id: challenge.id, team});
   };
 
   const activeBattle = battles.find(b => b.status === 'ACTIVE');
@@ -64,12 +51,14 @@ export default function Challenges({gameId}: {gameId: string}) {
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
               <button
                 onClick={() => handleCompleteBattle(activeBattle, 'RED')}
+                disabled={busy}
                 style={{ flex: 1, minWidth: '120px', padding: '12px', borderRadius: '9999px', border: 'none', backgroundColor: '#ef4444', color: 'white', fontWeight: 'bold', fontSize: '14px', cursor: 'pointer', boxShadow: '0 4px 0 #b91c1c' }}
               >
                 Red Win
               </button>
               <button
                 onClick={() => handleCompleteBattle(activeBattle, 'BLUE')}
+                disabled={busy}
                 style={{ flex: 1, minWidth: '120px', padding: '12px', borderRadius: '9999px', border: 'none', backgroundColor: '#3b82f6', color: 'white', fontWeight: 'bold', fontSize: '14px', cursor: 'pointer', boxShadow: '0 4px 0 #1d4ed8' }}
               >
                 Blue Win
@@ -83,6 +72,7 @@ export default function Challenges({gameId}: {gameId: string}) {
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
               <button
                 onClick={handleStartBattle}
+                disabled={busy}
                 style={{ flex: 1, minWidth: '150px', padding: '12px', borderRadius: '9999px', border: 'none', backgroundColor: '#10b981', color: 'white', fontWeight: 'bold', fontSize: '14px', cursor: 'pointer', boxShadow: '0 4px 0 #047857' }}
               >
                 Start Battle
@@ -146,18 +136,21 @@ export default function Challenges({gameId}: {gameId: string}) {
                       <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                         <button
                           onClick={() => handleCompleteChallenge(challenge, 'RED')}
+                          disabled={busy}
                           style={{ flex: 1, minWidth: '100px', padding: '12px', borderRadius: '9999px', border: 'none', backgroundColor: '#ef4444', color: 'white', fontWeight: 'bold', fontSize: '14px', cursor: 'pointer', boxShadow: '0 4px 0 #b91c1c' }}
                         >
                           Red Complete
                         </button>
                         <button
                           onClick={() => handleCompleteChallenge(challenge, 'BLUE')}
+                          disabled={busy}
                           style={{ flex: 1, minWidth: '100px', padding: '12px', borderRadius: '9999px', border: 'none', backgroundColor: '#3b82f6', color: 'white', fontWeight: 'bold', fontSize: '14px', cursor: 'pointer', boxShadow: '0 4px 0 #1d4ed8' }}
                         >
                           Blue Complete
                         </button>
                         <button
                           onClick={() => handleCompleteChallenge(challenge, 'NONE')}
+                          disabled={busy}
                           style={{ flex: 1, minWidth: '100px', padding: '12px', borderRadius: '9999px', border: 'none', backgroundColor: '#e2e8f0', color: '#475569', fontWeight: 'bold', fontSize: '14px', cursor: 'pointer', boxShadow: '0 4px 0 #cbd5e1' }}
                         >
                           Skip

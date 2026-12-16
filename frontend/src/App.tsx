@@ -1,48 +1,32 @@
 import {useState} from 'react'
-import {SERVER_URL} from './config';
 import './App.css'
 import Map from './Map';
 import Challenges from './Challenges';
 import Index from './Index';
+import type {GameSelection} from './game-api';
+import {useGame} from './useGame';
 
 function App() {
-  const [gameId, setGameId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<GameSelection | null>(null);
+  if (!selection) return <Index onSelect={setSelection} />;
+  return <Dashboard key={selection.id} selection={selection} onSwitch={() => setSelection(null)} />;
+}
+
+function Dashboard({selection, onSwitch}: {selection: GameSelection; onSwitch: () => void}) {
+  const {snapshot, connected, pending, notice, submit} = useGame(selection);
   const [activeTab, setActiveTab] = useState<'map' | 'challenges'>('map');
-  const API_BASE_URL = `${SERVER_URL}/api/games/${encodeURIComponent(gameId ?? '')}`;
+  const busy = pending || !connected;
 
   const handleReset = () => {
-    const keyword = window.prompt("To reset the game, enter \"bloodorange\" below:");
-
-    if (keyword !== null) {
-      fetch(`${API_BASE_URL}/reset`, {
-        method: 'POST',
-        headers: {
-          'Reset-Key': keyword
-        }
-      }).then(response => {
-        if (response.ok) {
-          alert("Game successfully reset.");
-        } else {
-          alert("Incorrect keyword.");
-        }
-      }).catch(error => {
-        console.error("Error connecting to server: ", error);
-      });
-    }
+    const keyword = window.prompt('Enter the organizer reset key.');
+    if (keyword !== null) void submit({type: 'reset'}, keyword);
   };
 
   const handleUndo = () => {
     if (window.confirm("Are you sure you want to undo the previous action?")) {
-      fetch(`${API_BASE_URL}/undo`, { method: 'POST' });
+      void submit({type: 'undo'});
     }
   };
-
-  if (!gameId) {
-    return <Index onSelect={id => {
-      setActiveTab('map');
-      setGameId(id);
-    }} />;
-  }
 
   return (
     <div style={{
@@ -85,8 +69,8 @@ function App() {
 
       <div style={{ width: '100%', maxWidth: '1000px', padding: '0 20px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '20px' }}>
         <div className="current-game">
-          <p className="current-game-id">Game ID: <strong>{gameId}</strong></p>
-          <button onClick={() => setGameId(null)}>Switch Game</button>
+          <p className="current-game-id">Game ID: <strong>{selection.id}</strong></p>
+          <button onClick={onSwitch}>Switch Game</button>
         </div>
         <div style={{
           display: 'flex',
@@ -138,6 +122,7 @@ function App() {
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
               onClick={handleUndo}
+              disabled={busy}
               style={{
                 backgroundColor: '#c7dbf0', color: '#2563eb', padding: '6px 12px',
                 borderRadius: '9999px', border: 'none', cursor: 'pointer',
@@ -148,6 +133,7 @@ function App() {
             </button>
             <button
               onClick={handleReset}
+              disabled={busy}
               style={{
                 backgroundColor: '#fee2e2', color: '#dc2626', padding: '6px 12px',
                 borderRadius: '9999px', border: 'none', cursor: 'pointer',
@@ -161,8 +147,13 @@ function App() {
       </div>
 
       <div style={{ width: '95%', maxWidth: '1000px', boxSizing: 'border-box', flexGrow: 1 }}>
-        {activeTab === 'map' && <Map key={gameId} gameId={gameId} />}
-        {activeTab === 'challenges' && <Challenges key={gameId} gameId={gameId} />}
+        {!connected && <p role="status">{snapshot ? 'Reconnecting to live updates…' : 'Connecting to the game…'}</p>}
+        {pending && <p role="status">Saving action…</p>}
+        {notice && <p role={notice.error ? 'alert' : 'status'}>{notice.message}</p>}
+        {snapshot && activeTab === 'map' && <Map regions={snapshot.regions} submit={submit} busy={busy} />}
+        {snapshot && activeTab === 'challenges' && (
+          <Challenges challenges={snapshot.challenges} battles={snapshot.battles} submit={submit} busy={busy} />
+        )}
       </div>
       <br />
     </div>

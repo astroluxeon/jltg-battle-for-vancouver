@@ -9,8 +9,8 @@ export interface GameSnapshot {
 
 export type Move =
   | {type: 'undo' | 'reset' | 'startBattle'}
-  | {type: 'completeChallenge' | 'completeBattle'; id: number; team: Exclude<Team, 'NONE'>}
-  | {type: 'claimRegion'; id: string; team: Exclude<Team, 'NONE'>}
+  | {type: 'completeChallenge' | 'completeBattle'; id: number; team: Team}
+  | {type: 'claimRegion'; id: string; team: Team}
   | {type: 'lockRegion'; id: string; lock: Lock};
 
 export interface MoveReceipt {
