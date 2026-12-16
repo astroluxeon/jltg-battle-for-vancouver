@@ -1,14 +1,13 @@
 import express, {Request, Response, NextFunction} from 'express';
 import http from 'http';
 import {timingSafeEqual} from 'node:crypto';
+import {constants} from 'node:fs';
 import {access} from 'node:fs/promises';
 import path from 'node:path';
-import {Pool} from 'pg';
 import {Server} from 'socket.io';
 import cors from 'cors';
 import {GameService} from './game-service';
-import {GameRepository, GameStore} from './game-store';
-import {PostgresGameStore} from './postgres-game-store';
+import {GameStore} from './game-store';
 import {Team, Lock} from "../../shared/types";
 import {normalizeGameId} from '../../shared/game-id';
 
@@ -24,7 +23,7 @@ function matchesResetKey(supplied: string | undefined, configured: string | null
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-export function createGameServer(gameStore: GameRepository, options: ServerOptions = {}) {
+export function createGameServer(gameStore: GameStore, options: ServerOptions = {}) {
   const app = express();
   const server = http.createServer(app);
   const games = express.Router({mergeParams: true});
@@ -74,21 +73,11 @@ export function createGameServer(gameStore: GameRepository, options: ServerOptio
     }
   });
 
-  io.on('connection', async socket => {
+  io.on('connection', socket => {
     const id = socket.handshake.auth.gameId as string;
-    let sentUpdate = false;
-    const trackUpdate = (event: string) => { if (event === 'gameStateUpdate') sentUpdate = true; };
-    socket.onAnyOutgoing(trackUpdate);
     socket.join(id);
-    try {
-      const game = await gameStore.loadGame(id);
-      // A broadcast during this read already sent the client an up-to-date state.
-      if (game && socket.connected && !sentUpdate) socket.emit('gameStateUpdate', getGameState(game));
-    } catch (error) {
-      console.error('Unable to send initial game state:', error);
-    } finally {
-      socket.offAnyOutgoing(trackUpdate);
-    }
+    const game = gameStore.getGame(id);
+    if (game) socket.emit('gameStateUpdate', getGameState(game));
   });
 
   app.post('/api/games', async (_req: Request, res: Response) => {
@@ -192,23 +181,19 @@ function parseLock(value: unknown): Lock | undefined {
 
 async function startServer() {
   try {
-    const {DATABASE_URL, GAME_DATA_FILE} = process.env;
-    if (DATABASE_URL && GAME_DATA_FILE) throw new Error('Configure either DATABASE_URL or GAME_DATA_FILE.');
-    if (process.env.RENDER === 'true' && !DATABASE_URL && !GAME_DATA_FILE) {
-      throw new Error('Render requires DATABASE_URL or a persistent GAME_DATA_FILE.');
+    const {GAME_DATA_FILE} = process.env;
+    const onRender = process.env.RENDER === 'true';
+    if (onRender) {
+      if (!GAME_DATA_FILE || !path.isAbsolute(GAME_DATA_FILE)) {
+        throw new Error('On Render, set GAME_DATA_FILE to an absolute path on the persistent disk.');
+      }
+      await access(path.dirname(GAME_DATA_FILE), constants.W_OK);
     }
-    let gameStore: GameRepository;
-    if (DATABASE_URL) {
-      const pool = new Pool({connectionString: DATABASE_URL, max: 5, connectionTimeoutMillis: 5000});
-      pool.on('error', error => console.error('Postgres connection lost:', error));
-      gameStore = new PostgresGameStore(pool);
-    } else {
-      gameStore = new GameStore(GAME_DATA_FILE);
-    }
-    const render = process.env.RENDER === 'true' || process.env.SERVE_FRONTEND === 'true';
-    const frontendDirectory = render ? path.resolve('../frontend/dist') : undefined;
+    const gameStore = new GameStore(GAME_DATA_FILE);
+    const serveFrontend = onRender || process.env.SERVE_FRONTEND === 'true';
+    const frontendDirectory = serveFrontend ? path.resolve('../frontend/dist') : undefined;
     if (frontendDirectory) await access(path.join(frontendDirectory, 'index.html'));
-    const {server} = createGameServer(gameStore, render
+    const {server} = createGameServer(gameStore, serveFrontend
       ? {frontendDirectory, resetKey: process.env.GAME_RESET_KEY ?? null}
       : {});
     const port = Number(process.env.PORT ?? 8080);

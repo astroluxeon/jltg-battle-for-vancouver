@@ -18,10 +18,6 @@ export interface SavedGame {
   undoStack: ChallengeState[];
 }
 
-export function emptySave(): SavedGame {
-  return {data: {regions: {}, challenges: [], battles: []}, undoStack: []};
-}
-
 export class GameService {
   private data: GameState;
   private undoStack: ChallengeState[];

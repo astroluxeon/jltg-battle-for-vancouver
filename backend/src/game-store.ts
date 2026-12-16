@@ -1,18 +1,12 @@
 import fs from 'fs/promises';
 import path from 'path';
-import {emptySave, GameService, SavedGame} from './game-service';
+import {GameService, SavedGame} from './game-service';
 import {generateGameId} from './game-id';
 import {normalizeGameId} from '../../shared/game-id';
 
 type SavedGames = Record<string, SavedGame>;
 
-export interface GameRepository {
-  createGame(): Promise<string>;
-  loadGame(id: string): Promise<GameService | undefined>;
-  updateGame(id: string, update: (game: GameService) => Promise<unknown>): Promise<GameService | undefined>;
-}
-
-export class GameStore implements GameRepository {
+export class GameStore {
   private games: SavedGames = {};
   private readonly services = new Map<string, GameService>();
   private readonly reservedIds = new Set<string>();
@@ -102,7 +96,10 @@ export class GameStore implements GameRepository {
     await this.ensureSavedGames();
     const id = this.allocateId();
     try {
-      const service = this.makeService(id, emptySave());
+      const service = this.makeService(id, {
+        data: {regions: {}, challenges: [], battles: []},
+        undoStack: []
+      });
       await service.initializeNewGame();
       this.services.set(id, service);
       console.log(`Created game: ${id}`);
