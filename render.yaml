@@ -1,5 +1,5 @@
 services:
-  - name: bfv-dashboard
+  - name: jetlagvancouver
     type: web
     runtime: node
     branch: deploy/render
