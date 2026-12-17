@@ -205,6 +205,9 @@ test('hosted games accept the original command keywords even with a configured r
   assert.equal(swapped.challenges.find((challenge: {id: number}) => challenge.id === inactive.id).status, 'ACTIVE');
 
   assert.equal((await post('reset', 'peach')).status, 403);
+  const afterOldCommand = JSON.parse(await fs.readFile(dataFile, 'utf-8'));
+  assert.equal(afterOldCommand[id].undoStack.length, 1);
+  assert.equal((await post('reset', 'lemon')).status, 403);
   assert.equal((await post('undo')).status, 200);
   assert.deepEqual(await read(), swapped);
 

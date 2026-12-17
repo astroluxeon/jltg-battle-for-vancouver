@@ -119,7 +119,7 @@ export function createGameServer(gameStore: GameStore, options: ServerOptions = 
         const activate = parseInt(swapChallenges[2]!, 10);
         return updateGame(req, res, game => game.swapActiveChallenge(deactivate, activate), 403);
       }
-    } else if (resetKey === 'peach') {
+    } else if (resetKey === 'lemon') {
       return updateGame(req, res, game => game.clearUndoStack(), 403);
     }
     if (resetKey === 'bloodorange' || matchesResetKey(supplied, options.resetKey ?? null)) {
