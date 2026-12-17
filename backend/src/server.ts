@@ -104,7 +104,7 @@ export function createGameServer(gameStore: GameStore) {
         pushGameState(req);
       }
       res.status(403).send("Unauthorized reset attempt.");
-    } else if (resetKey === 'peach') {
+    } else if (resetKey === 'lemon') {
       await gameService.clearUndoStack();
       res.status(403).send("Unauthorized reset attempt.");
     } else if (resetKey === 'bloodorange') {
