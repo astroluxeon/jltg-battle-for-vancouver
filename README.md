@@ -4,7 +4,7 @@
 
 In the [Render Dashboard](https://dashboard.render.com/), choose **New → Blueprint** and connect this GitHub repository. Set **Branch** to `deploy/render` and use the default Blueprint path, `render.yaml`. Render creates the `jetlagvancouver` web service in Oregon with a 1 GB persistent disk. [Render Blueprint setup](https://render.com/docs/infrastructure-as-code)
 
-Open the web service's `.onrender.com` URL after the first deploy. Share that URL and the game ID with the players. The same service serves the dashboard, API, and Socket.IO connections. Render generates a `GAME_RESET_KEY` in the web service's **Environment** tab. Use that key when the dashboard prompts the organizer to reset a game.
+Open the web service's `.onrender.com` URL after the first deploy. Share that URL and the game ID with the players. The same service serves the dashboard, API, and Socket.IO connections.
 
 The service stays running when idle and saves games to `/var/data/game-data.json` on the persistent disk. Saves survive restarts and redeploys. Apply changes between games because deploys with a persistent disk briefly interrupt the service. [Render persistent disks](https://render.com/docs/disks)
 

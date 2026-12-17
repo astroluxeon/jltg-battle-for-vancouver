@@ -109,10 +109,6 @@ export function createGameServer(gameStore: GameStore, options: ServerOptions = 
 
   games.post('/reset', async (req: Request, res: Response) => {
     const supplied = req.header('Reset-Key');
-    if (options.resetKey !== undefined) {
-      if (!matchesResetKey(supplied, options.resetKey)) return res.sendStatus(403);
-      return updateGame(req, res, game => game.initializeNewGame());
-    }
     const resetKey = supplied?.toLowerCase();
     if (resetKey === 'banana') {
       return updateGame(req, res, game => game.loadFromFile(), 403);
@@ -125,7 +121,8 @@ export function createGameServer(gameStore: GameStore, options: ServerOptions = 
       }
     } else if (resetKey === 'peach') {
       return updateGame(req, res, game => game.clearUndoStack(), 403);
-    } else if (resetKey === 'bloodorange') {
+    }
+    if (resetKey === 'bloodorange' || matchesResetKey(supplied, options.resetKey ?? null)) {
       return updateGame(req, res, game => game.initializeNewGame());
     }
     return res.sendStatus(403);

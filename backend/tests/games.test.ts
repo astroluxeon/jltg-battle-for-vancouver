@@ -179,3 +179,45 @@ test('API creates games and scopes data, edits and resets to the requested game'
   assert.deepEqual(await read(second), otherBefore);
   assert.equal((await read(first)).regions.find((r: {id: string}) => r.id === 'fraserview').team, 'NONE');
 });
+
+test('hosted games accept the original command keywords even with a configured reset key', async t => {
+  const {directory, dataFile, store} = await fixture();
+  t.after(() => fs.rm(directory, {recursive: true, force: true}));
+  const id = await store.createGame();
+  const {server, io} = createGameServer(store, {resetKey: 'test-organizer-key'});
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>(resolve => io.close(() => resolve())));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const base = `http://127.0.0.1:${address.port}/api/games/${id}`;
+  const post = (path: string, keyword?: string) => fetch(`${base}/${path}`, {
+    method: 'POST',
+    headers: keyword ? {'Reset-Key': keyword} : {}
+  });
+  const read = async () => (await fetch(`${base}/data`)).json();
+
+  const initial = store.getGame(id)!;
+  const active = initial.getChallenges().find(challenge => challenge.status === 'ACTIVE')!;
+  const inactive = initial.getChallenges().find(challenge => challenge.status === 'INACTIVE')!;
+  assert.equal((await post('reset', `banana ${active.id} ${inactive.id}`)).status, 403);
+  const swapped = await read();
+  assert.equal(swapped.challenges.find((challenge: {id: number}) => challenge.id === active.id).status, 'INACTIVE');
+  assert.equal(swapped.challenges.find((challenge: {id: number}) => challenge.id === inactive.id).status, 'ACTIVE');
+
+  assert.equal((await post('reset', 'peach')).status, 403);
+  assert.equal((await post('undo')).status, 200);
+  assert.deepEqual(await read(), swapped);
+
+  const saves = JSON.parse(await fs.readFile(dataFile, 'utf-8'));
+  saves[id].data.regions.fraserview.team = 'BLUE';
+  await fs.writeFile(dataFile, JSON.stringify(saves));
+  assert.equal((await post('reset', 'banana')).status, 403);
+  const fraserviewTeam = async () => (await read()).regions.find((region: {id: string}) => region.id === 'fraserview').team;
+  assert.equal(await fraserviewTeam(), 'BLUE');
+
+  assert.equal((await post('reset', 'test-organizer-key')).status, 200);
+  assert.equal(await fraserviewTeam(), 'NONE');
+  assert.equal((await post('regions/fraserview/claim?team=RED')).status, 200);
+  assert.equal((await post('reset', 'bloodorange')).status, 200);
+  assert.equal(await fraserviewTeam(), 'NONE');
+});

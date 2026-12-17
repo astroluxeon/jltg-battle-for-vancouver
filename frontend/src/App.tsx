@@ -11,7 +11,7 @@ function App() {
   const API_BASE_URL = `${SERVER_URL}/api/games/${encodeURIComponent(gameId ?? '')}`;
 
   const handleReset = () => {
-    const keyword = window.prompt('Enter the organizer reset key.');
+    const keyword = window.prompt('Enter a game command.');
 
     if (keyword !== null) {
       fetch(`${API_BASE_URL}/reset`, {
