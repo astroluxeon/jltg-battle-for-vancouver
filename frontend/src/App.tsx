@@ -1,14 +1,20 @@
-import {useState} from 'react'
+import {useCallback, useState} from 'react'
 import {SERVER_URL} from './config';
 import './App.css'
 import Map from './Map';
 import Challenges from './Challenges';
 import Index from './Index';
+import {forgetGame} from './game-session';
 
 function App() {
   const [gameId, setGameId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'map' | 'challenges'>('map');
   const API_BASE_URL = `${SERVER_URL}/api/games/${encodeURIComponent(gameId ?? '')}`;
+
+  const selectGame = useCallback((id: string) => {
+    setActiveTab('map');
+    setGameId(id);
+  }, []);
 
   const handleReset = () => {
     const keyword = window.prompt("To reset the game, enter \"bloodorange\" below:");
@@ -38,10 +44,7 @@ function App() {
   };
 
   if (!gameId) {
-    return <Index onSelect={id => {
-      setActiveTab('map');
-      setGameId(id);
-    }} />;
+    return <Index onSelect={selectGame} />;
   }
 
   return (
@@ -86,7 +89,10 @@ function App() {
       <div style={{ width: '100%', maxWidth: '1000px', padding: '0 20px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '20px' }}>
         <div className="current-game">
           <p className="current-game-id">Game ID: <strong>{gameId}</strong></p>
-          <button onClick={() => setGameId(null)}>Switch Game</button>
+          <button onClick={() => {
+            forgetGame(gameId);
+            setGameId(null);
+          }}>Switch Game</button>
         </div>
         <div style={{
           display: 'flex',
