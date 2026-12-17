@@ -2,7 +2,7 @@
 
 ## Deploy to Render
 
-In the [Render Dashboard](https://dashboard.render.com/), choose **New → Blueprint** and connect this GitHub repository. Set **Branch** to `deploy/render` and use the default Blueprint path, `render.yaml`. Render creates the `jetlagvancouver` web service in Oregon with a 1 GB persistent disk. [Render Blueprint setup](https://render.com/docs/infrastructure-as-code)
+In the [Render Dashboard](https://dashboard.render.com/), choose **New → Blueprint** and connect this GitHub repository. Set **Branch** to `deploy/render` and use the default Blueprint path, `render.yaml`. Render creates the `battleforvancouver` web service in Oregon with a 1 GB persistent disk. [Render Blueprint setup](https://render.com/docs/infrastructure-as-code)
 
 Open the web service's `.onrender.com` URL after the first deploy. Share that URL and the game ID with the players. The same service serves the dashboard, API, and Socket.IO connections.
 

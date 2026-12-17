@@ -1,5 +1,5 @@
 services:
-  - name: jetlagvancouver
+  - name: battleforvancouver
     type: web
     runtime: node
     branch: deploy/render
