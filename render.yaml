@@ -1,5 +1,5 @@
 services:
-  - name: bfv-dashboard-paid
+  - name: bfv-dashboard
     type: web
     runtime: node
     branch: deploy/render
