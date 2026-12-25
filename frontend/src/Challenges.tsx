@@ -62,7 +62,7 @@ export default function Challenges({gameId, game}: {gameId: string; game: GameUp
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <p style={{ margin: 0, color: '#94a3b8', fontStyle: 'italic' }}>
+            <p className="empty-state">
               No Active Battle
             </p>
 

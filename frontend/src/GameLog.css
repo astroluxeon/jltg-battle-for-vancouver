@@ -9,6 +9,9 @@
 
 .game-log p {
   padding: 28px 16px;
+}
+
+.game-log p:not(.empty-state) {
   color: #475569;
 }
 

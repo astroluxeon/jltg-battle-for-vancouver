@@ -16,8 +16,8 @@ function shuffle<T>(array: T[]): void {
 }
 
 type HistoryState = ChallengeState | {region: Region};
-type SavedHistoryEntry = HistoryState & Partial<HistoryAction>;
-type HistoryEntry = HistoryState & HistoryAction;
+type HistoryEntry = HistoryState & HistoryAction & {keywordAction?: true};
+type SavedHistoryEntry = HistoryState & Partial<HistoryAction> & {keywordAction?: true};
 type SavedLogEntry = GameLogEntry & {cardAction: boolean};
 
 function loadHistory(entries: SavedHistoryEntry[]): HistoryEntry[] {
@@ -75,17 +75,17 @@ export class GameService {
     });
   }
 
-  public async initializeNewGame(isReset = false): Promise<void> {
+  public async initializeNewGame(): Promise<void> {
     const data = await fs.readFile(this.defaultFile, 'utf-8');
     this.data = JSON.parse(data);
     this.undoStack = [];
     this.redoStack = [];
+    this.gameLog = [];
 
     for (let i = 0; i < ACTIVE_DECK_SIZE; i++) {
       this.drawChallenge();
     }
 
-    if (isReset) this.logAction('Game reset', false);
     await this.saveToFile();
   }
 
@@ -115,10 +115,14 @@ export class GameService {
     };
   }
 
-  private saveGameState(action: string, region?: Region): void {
-    this.undoStack.push(this.snapshot(action, region));
+  private remember(entry: HistoryEntry): void {
+    this.undoStack.push(entry);
     if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift();
     this.redoStack = [];
+  }
+
+  private saveGameState(action: string, region?: Region): void {
+    this.remember(this.snapshot(action, region));
     this.logAction(action, !region);
   }
 
@@ -246,12 +250,14 @@ export class GameService {
       destination.push(this.snapshot(entry.action, current));
       this.data.regions[entry.region.id] = entry.region;
     } else {
-      destination.push(this.snapshot(entry.action));
+      const inverse = this.snapshot(entry.action);
+      if (entry.keywordAction) inverse.keywordAction = true;
+      destination.push(inverse);
       this.data.challenges = entry.challenges;
       this.data.battles = entry.battles;
     }
     source.pop();
-    this.logAction(`${command} ${entry.action}`, !('region' in entry));
+    if (!entry.keywordAction) this.logAction(`${command} ${entry.action}`, !('region' in entry));
     await this.saveToFile();
     return true;
   }
@@ -270,7 +276,8 @@ export class GameService {
     const challenge2 = this.data.challenges.find(c => c.id === activate);
 
     if (challenge1?.status === 'ACTIVE' && challenge2?.status === 'INACTIVE') {
-      this.saveGameState(`${challenge1.id}. ${challenge1.name} replaced by ${challenge2.id}. ${challenge2.name}`);
+      const action = `${challenge1.id}. ${challenge1.name} replaced by ${challenge2.id}. ${challenge2.name}`;
+      this.remember({...this.snapshot(action), keywordAction: true});
       challenge1.status = 'INACTIVE';
       challenge2.status = 'ACTIVE';
     }

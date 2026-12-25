@@ -36,11 +36,11 @@ export default function GameLog({url, logSize}: {url: string; logSize: number}) 
     <section className="game-log" aria-label="Game Log">
       {error && <p role="alert">Unable to load the game log. Reopen it to try again.</p>}
       {!error && !entries && <p role="status">Loading game log…</p>}
-      {!error && entries?.length === 0 && <p>No actions yet.</p>}
+      {!error && entries?.length === 0 && <p className="empty-state">No Actions</p>}
       {entries && entries.length > 0 && (
         <table>
           <thead>
-            <tr><th scope="col">Vancouver time</th><th scope="col">Action</th></tr>
+            <tr><th scope="col">Time</th><th scope="col">Action</th></tr>
           </thead>
           <tbody>
             {entries.map((entry, index) => (

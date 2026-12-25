@@ -76,6 +76,7 @@ test('keeps concurrent saves, undo history, reloads and resets isolated across r
   assert.deepEqual(resetSave[ids[1]!], otherSaved);
   assert.equal(resetSave[ids[0]!].undoStack.length, 0);
   assert.equal(resetSave[ids[0]!].redoStack.length, 0);
+  assert.deepEqual(resetSave[ids[0]!].gameLog, []);
   assert.equal(loaded.getRegions().find(r => r.id === 'fraserview')!.team, 'NONE');
   await loaded.claimRegion('fraserview', 'RED');
   await loaded.loadFromFile();
@@ -361,13 +362,25 @@ test('API creates games and scopes data, edits and resets to the requested game'
   assert.equal((await read(first)).regions.find((r: {id: string}) => r.id === 'fraserview').team, 'RED');
   assert.equal((await read(second)).regions.find((r: {id: string}) => r.id === 'fraserview').team, 'NONE');
   assert.equal((await fetch(`${base}/${first}/reset`, {method: 'POST', headers: {'Reset-Key': 'wrong'}})).status, 403);
+  const readLog = async () => (await fetch(`${base}/${first}/log`)).json();
+  const log = await readLog();
+  assert.equal(log.length, 1);
+  assert.equal(log[0].action, 'Victoria-Fraserview claimed by RED');
+  assert.ok(Number.isFinite(Date.parse(log[0].timestamp)));
+  const challenges = store.getGame(first)!.getChallenges();
+  const active = challenges.find(c => c.status === 'ACTIVE')!;
+  const inactive = challenges.find(c => c.status === 'INACTIVE')!;
+  const command = (key: string) => fetch(`${base}/${first}/reset`, {method: 'POST', headers: {'Reset-Key': key}});
+  assert.equal((await command(`banana ${active.id} ${inactive.id}`)).status, 403);
+  assert.equal(inactive.status, 'ACTIVE');
+  assert.deepEqual(await readLog(), log);
+  assert.equal((await command('banana')).status, 403);
+  assert.equal((await fetch(`${base}/${first}/undo`, {method: 'POST'})).status, 200);
+  assert.equal((await fetch(`${base}/${first}/redo`, {method: 'POST'})).status, 200);
+  assert.deepEqual(await readLog(), log);
   const otherBefore = await read(second);
-  assert.equal((await fetch(`${base}/${first}/reset`, {method: 'POST', headers: {'Reset-Key': 'bloodorange'}})).status, 200);
-  const log = await (await fetch(`${base}/${first}/log`)).json();
-  assert.deepEqual(log.map((entry: {action: string}) => entry.action), [
-    'Victoria-Fraserview claimed by RED', 'Game reset'
-  ]);
-  assert.ok(log.every((entry: {timestamp: string}) => Number.isFinite(Date.parse(entry.timestamp))));
+  assert.equal((await command('bloodorange')).status, 200);
+  assert.deepEqual(await readLog(), []);
   assert.deepEqual(await read(second), otherBefore);
   assert.equal((await read(first)).regions.find((r: {id: string}) => r.id === 'fraserview').team, 'NONE');
 });
