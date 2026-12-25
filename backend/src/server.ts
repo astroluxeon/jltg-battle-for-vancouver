@@ -27,6 +27,7 @@ export function createGameServer(gameStore: GameStore) {
     challengesHidden: gameService.areChallengesHidden(),
     canUndo: gameService.hasUndoHistory(),
     canRedo: gameService.getRedoAction() !== null,
+    logSize: gameService.getLogSize(),
     challenges: gameService.getChallenges(),
     battles: gameService.getBattles()
   });
@@ -76,6 +77,9 @@ export function createGameServer(gameStore: GameStore) {
   games.get('/regions', (_req: Request, res: Response) => res.json(res.locals.gameService.getRegions()));
   games.get('/challenges', (_req: Request, res: Response) => res.json(res.locals.gameService.getChallenges()));
   games.get('/battles', (_req: Request, res: Response) => res.json(res.locals.gameService.getBattles()));
+  games.get('/log', (_req: Request, res: Response) => {
+    res.set('Cache-Control', 'no-store').json(res.locals.gameService.getGameLog());
+  });
 
   games.get('/undo', (_req: Request, res: Response) => {
     const gameService: GameService = res.locals.gameService;
@@ -134,7 +138,7 @@ export function createGameServer(gameStore: GameStore) {
       pushGameState(req);
       res.status(403).send("Unauthorized reset attempt.");
     } else if (resetKey === 'bloodorange') {
-      await gameService.initializeNewGame();
+      await gameService.initializeNewGame(true);
       pushGameState(req);
       res.status(200).send("Game successfully reset.");
     } else {

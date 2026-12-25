@@ -172,8 +172,9 @@ test('challenge visibility is scoped to a game and survives a restart', async t 
 
   assert.equal((await toggle()).status, 403);
   assert.deepEqual(await read(id), {
-    regions: before.regions, challengesHidden: true, canUndo: true, canRedo: false, challenges: [], battles: []
+    regions: before.regions, challengesHidden: true, canUndo: true, canRedo: false, logSize: 1, challenges: [], battles: []
   });
+  assert.equal((await read(id, 'log'))[0].action, 'Challenge action hidden');
   assert.equal((await read(id, 'undo')).action, 'Previous action');
   assert.deepEqual(await read(id, 'challenges'), []);
   assert.deepEqual(await read(id, 'battles'), []);
@@ -204,10 +205,15 @@ test('challenge visibility is scoped to a game and survives a restart', async t 
     body: JSON.stringify({actionId: next.id})
   });
   assert.equal((await redo()).status, 200);
-  assert.deepEqual(await read(id), before);
+  assert.deepEqual(await read(id), {...before, logSize: 3});
   assert.equal((await redo()).status, 204);
   assert.equal((await undo()).status, 204);
-  assert.deepEqual(await read(id), before);
+  assert.deepEqual(await read(id), {...before, logSize: 3});
+  const log = await read(id, 'log');
+  assert.deepEqual(log.map((entry: {action: string}) => entry.action), [
+    previous.action, `Undo ${previous.action}`, `Redo ${previous.action}`
+  ]);
+  assert.deepEqual(await read(otherId, 'log'), []);
 
   await fetch(`${base}/${id}/battles/new`, {method: 'POST'});
   await fetch(`${base}/${id}/undo`, {method: 'POST'});
@@ -219,6 +225,7 @@ test('challenge visibility is scoped to a game and survives a restart', async t 
   const cleared = await new GameStore(dataFile, defaultFile).loadGame(id);
   assert.equal(cleared?.getUndoAction(), null);
   assert.equal(cleared?.getRedoAction(), null);
+  assert.deepEqual(cleared?.getGameLog(), await read(id, 'log'));
 });
 
 test('redo restores the exact cards, survives a restart and rejects stale confirmations', async t => {
@@ -316,6 +323,7 @@ test('only effective changes count toward the 20-action limit and invalidate red
   await game.lockRegion('fraserview', 'LOCK');
   await game.lockRegion('missing', 'LOCK');
   assert.deepEqual(game.getRedoAction(), next);
+  assert.equal(game.getLogSize(), 42);
   assert.equal(await game.redo(), true);
   await game.claimRegion('fraserview', 'RED');
   assert.ok(game.getRedoAction());
@@ -355,6 +363,11 @@ test('API creates games and scopes data, edits and resets to the requested game'
   assert.equal((await fetch(`${base}/${first}/reset`, {method: 'POST', headers: {'Reset-Key': 'wrong'}})).status, 403);
   const otherBefore = await read(second);
   assert.equal((await fetch(`${base}/${first}/reset`, {method: 'POST', headers: {'Reset-Key': 'bloodorange'}})).status, 200);
+  const log = await (await fetch(`${base}/${first}/log`)).json();
+  assert.deepEqual(log.map((entry: {action: string}) => entry.action), [
+    'Victoria-Fraserview claimed by RED', 'Game reset'
+  ]);
+  assert.ok(log.every((entry: {timestamp: string}) => Number.isFinite(Date.parse(entry.timestamp))));
   assert.deepEqual(await read(second), otherBefore);
   assert.equal((await read(first)).regions.find((r: {id: string}) => r.id === 'fraserview').team, 'NONE');
 });

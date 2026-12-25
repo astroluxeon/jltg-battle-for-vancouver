@@ -5,17 +5,18 @@ import {SERVER_URL} from './config';
 import './App.css'
 import Map from './Map';
 import Challenges from './Challenges';
+import GameLog from './GameLog';
 import Index from './Index';
 import {forgetGame} from './game-session';
 
 function App() {
   const [gameId, setGameId] = useState<string | null>(null);
   const [game, setGame] = useState<GameUpdate | null>(null);
-  const [activeTab, setActiveTab] = useState<'map' | 'challenges'>('map');
+  const [activeTab, setActiveTab] = useState<'Map' | 'Challenges' | 'Game Log'>('Map');
   const API_BASE_URL = `${SERVER_URL}/api/games/${encodeURIComponent(gameId ?? '')}`;
 
   const selectGame = useCallback((id: string) => {
-    setActiveTab('map');
+    setActiveTab('Map');
     setGameId(id);
   }, []);
 
@@ -123,40 +124,13 @@ function App() {
             setGameId(null);
           }}>Switch Game</button>
         </div>
-        <div style={{
-          display: 'flex',
-          backgroundColor: '#e2e8f0',
-          padding: '6px',
-          borderRadius: '9999px',
-          boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.05)'
-        }}>
-          <button
-            onClick={() => setActiveTab('map')}
-            style={{
-              flex: 1, padding: '12px 20px', borderRadius: '9999px', border: 'none',
-              backgroundColor: activeTab === 'map' ? '#ffffff' : 'transparent',
-              color: activeTab === 'map' ? '#0f172a' : '#64748b',
-              fontWeight: 'bold', fontSize: '15px', cursor: 'pointer',
-              boxShadow: activeTab === 'map' ? '0 2px 8px rgba(0,0,0,0.1)' : 'none',
-              transition: 'all 0.2s ease-in-out'
-            }}
-          >
-            Map
-          </button>
-          <button
-            onClick={() => setActiveTab('challenges')}
-            style={{
-              flex: 1, padding: '12px 20px', borderRadius: '9999px', border: 'none',
-              backgroundColor: activeTab === 'challenges' ? '#ffffff' : 'transparent',
-              color: activeTab === 'challenges' ? '#0f172a' : '#64748b',
-              fontWeight: 'bold', fontSize: '15px', cursor: 'pointer',
-              boxShadow: activeTab === 'challenges' ? '0 2px 8px rgba(0,0,0,0.1)' : 'none',
-              transition: 'all 0.2s ease-in-out'
-            }}
-          >
-            Challenges
-          </button>
-        </div>
+        <nav className="game-tabs" aria-label="Game views">
+          {(['Map', 'Challenges', 'Game Log'] as const).map(tab => (
+            <button key={tab} aria-pressed={activeTab === tab} onClick={() => setActiveTab(tab)}>
+              {tab}
+            </button>
+          ))}
+        </nav>
 
         <div className="game-actions">
           <button
@@ -171,8 +145,11 @@ function App() {
       </div>
 
       <div style={{ width: '95%', maxWidth: '1000px', boxSizing: 'border-box', flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
-        {activeTab === 'map' && <Map key={gameId} gameId={gameId} regions={game?.regions ?? []} />}
-        {activeTab === 'challenges' && <Challenges key={gameId} gameId={gameId} game={game} />}
+        {activeTab === 'Map' && <Map key={gameId} gameId={gameId} regions={game?.regions ?? []} />}
+        {activeTab === 'Challenges' && <Challenges key={gameId} gameId={gameId} game={game} />}
+        {activeTab === 'Game Log' && game && (
+          <GameLog key={String(game.challengesHidden)} url={`${API_BASE_URL}/log`} logSize={game.logSize} />
+        )}
       </div>
       <br />
     </div>

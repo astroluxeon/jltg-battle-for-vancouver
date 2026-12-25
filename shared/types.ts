@@ -19,6 +19,12 @@ export interface GameUpdate extends ChallengeState {
   challengesHidden: boolean;
   canUndo: boolean;
   canRedo: boolean;
+  logSize: number;
+}
+
+export interface GameLogEntry {
+  timestamp: string;
+  action: string;
 }
 
 export interface HistoryAction {

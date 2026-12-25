@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import {randomUUID} from 'node:crypto';
-import {GameState, Region, Challenge, Team, Lock, ChallengeState, HistoryAction} from '../../shared/types';
+import {GameState, Region, Challenge, Team, Lock, ChallengeState, HistoryAction, GameLogEntry} from '../../shared/types';
 
 const DEFAULT_FILE = path.join(process.cwd(), 'game-default.json');
 const ACTIVE_DECK_SIZE = 6;
@@ -18,6 +18,7 @@ function shuffle<T>(array: T[]): void {
 type HistoryState = ChallengeState | {region: Region};
 type SavedHistoryEntry = HistoryState & Partial<HistoryAction>;
 type HistoryEntry = HistoryState & HistoryAction;
+type SavedLogEntry = GameLogEntry & {cardAction: boolean};
 
 function loadHistory(entries: SavedHistoryEntry[]): HistoryEntry[] {
   return structuredClone(entries).map(entry => ({
@@ -31,6 +32,7 @@ export interface SavedGame {
   data: GameState;
   undoStack: SavedHistoryEntry[];
   redoStack?: SavedHistoryEntry[];
+  gameLog?: SavedLogEntry[];
   challengesHidden?: boolean;
 }
 
@@ -38,6 +40,7 @@ export class GameService {
   private data: GameState;
   private undoStack: HistoryEntry[];
   private redoStack: HistoryEntry[];
+  private gameLog: SavedLogEntry[];
   private challengesHidden: boolean;
 
   constructor(
@@ -49,6 +52,7 @@ export class GameService {
     this.data = structuredClone(savedGame.data);
     this.undoStack = loadHistory(savedGame.undoStack);
     this.redoStack = loadHistory(savedGame.redoStack ?? []);
+    this.gameLog = structuredClone(savedGame.gameLog ?? []);
     this.challengesHidden = savedGame.challengesHidden ?? false;
   }
 
@@ -57,6 +61,7 @@ export class GameService {
     this.data = structuredClone(savedGame.data);
     this.undoStack = loadHistory(savedGame.undoStack);
     this.redoStack = loadHistory(savedGame.redoStack ?? []);
+    this.gameLog = structuredClone(savedGame.gameLog ?? []);
     this.challengesHidden = savedGame.challengesHidden ?? false;
   }
 
@@ -65,11 +70,12 @@ export class GameService {
       data: this.data,
       undoStack: this.undoStack,
       redoStack: this.redoStack,
+      gameLog: this.gameLog,
       challengesHidden: this.challengesHidden
     });
   }
 
-  public async initializeNewGame(): Promise<void> {
+  public async initializeNewGame(isReset = false): Promise<void> {
     const data = await fs.readFile(this.defaultFile, 'utf-8');
     this.data = JSON.parse(data);
     this.undoStack = [];
@@ -79,7 +85,23 @@ export class GameService {
       this.drawChallenge();
     }
 
+    if (isReset) this.logAction('Game reset', false);
     await this.saveToFile();
+  }
+
+  private logAction(action: string, cardAction: boolean): void {
+    this.gameLog.push({timestamp: new Date().toISOString(), action, cardAction});
+  }
+
+  public getLogSize(): number {
+    return this.gameLog.length;
+  }
+
+  public getGameLog(): GameLogEntry[] {
+    return this.gameLog.map(({timestamp, action, cardAction}) => ({
+      timestamp,
+      action: this.challengesHidden && cardAction ? 'Challenge action hidden' : action
+    }));
   }
 
   private snapshot(action: string, region?: Region): HistoryEntry {
@@ -97,6 +119,7 @@ export class GameService {
     this.undoStack.push(this.snapshot(action, region));
     if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift();
     this.redoStack = [];
+    this.logAction(action, !region);
   }
 
   public getChallenges(): Challenge[] {
@@ -212,7 +235,9 @@ export class GameService {
     return {id: entry.id, action: entry.action};
   }
 
-  private async restore(source: HistoryEntry[], destination: HistoryEntry[], expectedId?: string): Promise<boolean> {
+  private async restore(command: 'Undo' | 'Redo', expectedId?: string): Promise<boolean> {
+    const source = command === 'Undo' ? this.undoStack : this.redoStack;
+    const destination = command === 'Undo' ? this.redoStack : this.undoStack;
     const entry = source.at(-1);
     if (!entry || (expectedId !== undefined && entry.id !== expectedId)) return false;
     if ('region' in entry) {
@@ -226,17 +251,18 @@ export class GameService {
       this.data.battles = entry.battles;
     }
     source.pop();
+    this.logAction(`${command} ${entry.action}`, !('region' in entry));
     await this.saveToFile();
     return true;
   }
 
   public async undo(expectedId?: string): Promise<boolean> {
-    return this.restore(this.undoStack, this.redoStack, expectedId);
+    return this.restore('Undo', expectedId);
   }
 
   public async redo(expectedId?: string): Promise<boolean> {
     if (!this.getRedoAction()) return false;
-    return this.restore(this.redoStack, this.undoStack, expectedId);
+    return this.restore('Redo', expectedId);
   }
 
   public async swapActiveChallenge(deactivate: number, activate: number): Promise<void> {
