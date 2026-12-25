@@ -26,7 +26,6 @@ function App() {
           'Reset-Key': keyword
         }
       }).then(response => {
-        if (response.status === 204) return;
         if (response.ok) {
           alert("Game successfully reset.");
         } else {
@@ -82,7 +81,7 @@ function App() {
             rel="noopener noreferrer"
             style={{ color: '#f97316', textDecoration: 'none' }}
           >
-            By Blood Orange
+            By Astroluxeon
           </a>
         </h3>
       </div>

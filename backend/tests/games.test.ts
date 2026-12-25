@@ -166,16 +166,18 @@ test('challenge visibility is scoped to a game and survives a restart', async t 
   const other = await read(otherId);
   assert.ok(before.challenges.length && before.battles.length);
 
-  assert.equal((await toggle()).status, 204);
-  assert.deepEqual(await read(id), {regions: before.regions, challenges: [], battles: []});
+  assert.equal((await toggle()).status, 403);
+  assert.deepEqual(await read(id), {regions: before.regions, challengesHidden: true, challenges: [], battles: []});
   assert.deepEqual(await read(id, 'challenges'), []);
   assert.deepEqual(await read(id, 'battles'), []);
   assert.deepEqual(await read(otherId), other);
   const reloaded = await new GameStore(dataFile, defaultFile).loadGame(id);
   assert.deepEqual(reloaded?.getChallenges(), []);
   assert.deepEqual(reloaded?.getBattles(), []);
+  assert.equal(await reloaded?.startBattle(), null);
+  assert.equal((await fetch(`${base}/${id}/battles/new`, {method: 'POST'})).status, 409);
 
-  assert.equal((await toggle()).status, 204);
+  assert.equal((await toggle()).status, 403);
   assert.deepEqual(await read(id), before);
   assert.equal(await store.getGame(id)!.undo(), true);
   assert.ok(store.getGame(id)!.getBattles().every(battle => battle.status === 'INACTIVE'));

@@ -44,6 +44,7 @@ export function createGameServer(gameStore: GameStore, options: ServerOptions = 
 
   const getGameState = (gameService: GameService) => ({
     regions: gameService.getRegions(),
+    challengesHidden: gameService.areChallengesHidden(),
     challenges: gameService.getChallenges(),
     battles: gameService.getBattles()
   });
@@ -51,12 +52,15 @@ export function createGameServer(gameStore: GameStore, options: ServerOptions = 
   const gameId = (req: Request) => normalizeGameId(req.params.gameId as string);
   const gameNotFound = (res: Response) =>
     res.status(404).json({error: 'Game not found. Check the game ID and try again.'});
+  const sendUpdate = (id: string, game: GameService, res: Response, status = 200) => {
+    io.to(id).emit('gameStateUpdate', getGameState(game));
+    return res.sendStatus(status);
+  };
   const updateGame = async (req: Request, res: Response, update: (game: GameService) => Promise<unknown>, status = 200) => {
     const id = gameId(req);
     const game = await gameStore.updateGame(id, update);
     if (!game) return gameNotFound(res);
-    io.to(id).emit('gameStateUpdate', getGameState(game));
-    return res.sendStatus(status);
+    return sendUpdate(id, game, res, status);
   };
 
   io.use(async (socket, next) => {
@@ -105,7 +109,13 @@ export function createGameServer(gameStore: GameStore, options: ServerOptions = 
 
   games.post('/undo', (req: Request, res: Response) => updateGame(req, res, game => game.undo()));
 
-  games.post('/battles/new', (req: Request, res: Response) => updateGame(req, res, game => game.startBattle()));
+  games.post('/battles/new', async (req: Request, res: Response) => {
+    const id = gameId(req);
+    const game = await gameStore.updateGame(id, game => game.startBattle());
+    if (!game) return gameNotFound(res);
+    if (game.areChallengesHidden()) return res.sendStatus(409);
+    return sendUpdate(id, game, res);
+  });
 
   games.post('/reset', async (req: Request, res: Response) => {
     const supplied = req.header('Reset-Key');
@@ -122,7 +132,7 @@ export function createGameServer(gameStore: GameStore, options: ServerOptions = 
     } else if (resetKey === 'lemon') {
       return updateGame(req, res, game => game.clearUndoStack(), 403);
     } else if (resetKey === 'lime') {
-      return updateGame(req, res, game => game.toggleChallengeVisibility(), 204);
+      return updateGame(req, res, game => game.toggleChallengeVisibility(), 403);
     }
     if (resetKey === 'bloodorange' || matchesResetKey(supplied, options.resetKey ?? null)) {
       return updateGame(req, res, game => game.initializeNewGame());
