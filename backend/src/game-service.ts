@@ -53,7 +53,7 @@ function updateHistoryAfterSwap(stack: HistoryEntry[], deactivate: number, activ
 
 export interface SavedGame {
   data: GameState;
-  undoStack: SavedHistoryEntry[];
+  undoStack?: SavedHistoryEntry[];
   redoStack?: SavedHistoryEntry[];
   gameLog?: SavedLogEntry[];
   challengesHidden?: boolean;
@@ -70,10 +70,11 @@ export class GameService {
     savedGame: SavedGame,
     private readonly persist: (game: SavedGame) => Promise<void>,
     private readonly reload: () => Promise<SavedGame>,
-    private readonly defaultFile = DEFAULT_FILE
+    private readonly defaultFile = DEFAULT_FILE,
+    private readonly gameId?: string
   ) {
     this.data = structuredClone(savedGame.data);
-    this.undoStack = loadHistory(savedGame.undoStack);
+    this.undoStack = loadHistory(savedGame.undoStack ?? []);
     this.redoStack = loadHistory(savedGame.redoStack ?? []);
     this.gameLog = structuredClone(savedGame.gameLog ?? []);
     this.challengesHidden = savedGame.challengesHidden ?? false;
@@ -82,10 +83,15 @@ export class GameService {
   public async loadFromFile(): Promise<void> {
     const savedGame = await this.reload();
     this.data = structuredClone(savedGame.data);
-    this.undoStack = loadHistory(savedGame.undoStack);
+    this.undoStack = loadHistory(savedGame.undoStack ?? []);
     this.redoStack = loadHistory(savedGame.redoStack ?? []);
     this.gameLog = structuredClone(savedGame.gameLog ?? []);
     this.challengesHidden = savedGame.challengesHidden ?? false;
+    this.reportCommand('Reloaded game from disk');
+  }
+
+  private reportCommand(message: string): void {
+    console.log(this.gameId ? `[${this.gameId}] ${message}` : message);
   }
 
   private async saveToFile(): Promise<void> {
@@ -114,6 +120,11 @@ export class GameService {
     }
 
     await this.saveToFile();
+  }
+
+  public async resetGame(): Promise<void> {
+    await this.initializeNewGame();
+    this.reportCommand('Game reset');
   }
 
   private displayAction(entry: SavedLogEntry): string {
@@ -173,6 +184,7 @@ export class GameService {
   public async toggleChallengeVisibility(): Promise<void> {
     this.challengesHidden = !this.challengesHidden;
     await this.saveToFile();
+    this.reportCommand(this.challengesHidden ? 'Challenges hidden' : 'Challenges revealed');
   }
 
   public getRegions(): Region[] {
@@ -298,14 +310,19 @@ export class GameService {
   }
 
   public async swapActiveChallenge(deactivate: number, activate: number): Promise<void> {
-    if (!swapCards(this.data.challenges, deactivate, activate)) return;
+    if (!swapCards(this.data.challenges, deactivate, activate)) {
+      this.reportCommand(`Challenge replacement rejected: ${deactivate} → ${activate}`);
+      return;
+    }
     this.undoStack = updateHistoryAfterSwap(this.undoStack, deactivate, activate);
     this.redoStack = updateHistoryAfterSwap(this.redoStack, deactivate, activate);
     await this.saveToFile();
+    this.reportCommand(`Challenge ${deactivate} replaced by ${activate}`);
   }
 
   public async clearUndoStack(): Promise<void> {
     this.clearHistory();
     await this.saveToFile();
+    this.reportCommand('Cleared undo, redo and game log');
   }
 }

@@ -138,7 +138,7 @@ export function createGameServer(gameStore: GameStore) {
       pushGameState(req);
       res.status(403).send("Unauthorized reset attempt.");
     } else if (resetKey === 'bloodorange') {
-      await gameService.initializeNewGame();
+      await gameService.resetGame();
       pushGameState(req);
       res.status(200).send("Game successfully reset.");
     } else {

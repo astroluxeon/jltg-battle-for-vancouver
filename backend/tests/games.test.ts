@@ -357,6 +357,7 @@ test('console messages match the game log and replacements survive undo, redo an
   await game.completeBattle(battle.id, 'RED');
   await game.undo();
   await game.swapActiveChallenge(active.id, inactive.id);
+  assert.equal(messages.pop(), `[${id}] Challenge ${active.id} replaced by ${inactive.id}`);
   const loaded = (await new GameStore(dataFile, defaultFile).loadGame(id))!;
   assert.equal(loaded.getUndoAction()?.action, `${battle.id}. ${battle.name} started`);
   assert.equal(loaded.getRedoAction()?.action, `${battle.id}. ${battle.name} won by RED`);
@@ -367,8 +368,37 @@ test('console messages match the game log and replacements survive undo, redo an
   assert.equal(loaded.getChallenges().find(c => c.id === inactive.id)?.status, 'ACTIVE');
   assert.deepEqual(messages, loaded.getGameLog().map(entry => entry.action));
   await loaded.toggleChallengeVisibility();
+  assert.equal(messages.at(-1), `[${id}] Challenges hidden`);
   await loaded.undo();
   assert.equal(messages.at(-1), 'Challenge action hidden');
+  await loaded.toggleChallengeVisibility();
+  await loaded.clearUndoStack();
+  await loaded.loadFromFile();
+  await loaded.resetGame();
+  assert.deepEqual(messages.slice(-4), [
+    `[${id}] Challenges revealed`,
+    `[${id}] Cleared undo, redo and game log`,
+    `[${id}] Reloaded game from disk`,
+    `[${id}] Game reset`
+  ]);
+  assert.deepEqual(loaded.getGameLog(), []);
+});
+
+test('older saves default missing histories in memory and persist them on the next write', async t => {
+  const {directory, dataFile, defaultFile, store} = await fixture();
+  t.after(() => fs.rm(directory, {recursive: true, force: true}));
+  const data = JSON.parse(await fs.readFile(defaultFile, 'utf-8'));
+  const raw = JSON.stringify({ORANGE: {data, challengesHidden: true}});
+  await fs.writeFile(dataFile, raw);
+  const game = (await store.loadGame('ORANGE'))!;
+  await game.loadFromFile();
+  assert.equal(game.getUndoAction(), null);
+  assert.equal(game.getRedoAction(), null);
+  assert.deepEqual(game.getGameLog(), []);
+  assert.equal(await fs.readFile(dataFile, 'utf-8'), raw);
+  await game.toggleChallengeVisibility();
+  const saved = JSON.parse(await fs.readFile(dataFile, 'utf-8')).ORANGE;
+  assert.deepEqual(saved, {data, challengesHidden: false, undoStack: [], redoStack: [], gameLog: []});
 });
 
 test('API creates games and scopes data, edits and resets to the requested game', async t => {
