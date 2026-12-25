@@ -33,6 +33,8 @@ export default function Challenges({gameId}: {gameId: string}) {
     fetch(`${API_BASE_URL}/battles/${challenge.id}?team=${team}`, { method: 'POST' });
   };
 
+  if (challenges.length === 0 && battles.length === 0) return null;
+
   const activeBattle = battles.find(b => b.status === 'ACTIVE');
 
   return (

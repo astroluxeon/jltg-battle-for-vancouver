@@ -121,6 +121,8 @@ export function createGameServer(gameStore: GameStore, options: ServerOptions = 
       }
     } else if (resetKey === 'lemon') {
       return updateGame(req, res, game => game.clearUndoStack(), 403);
+    } else if (resetKey === 'lime') {
+      return updateGame(req, res, game => game.toggleChallengeVisibility(), 204);
     }
     if (resetKey === 'bloodorange' || matchesResetKey(supplied, options.resetKey ?? null)) {
       return updateGame(req, res, game => game.initializeNewGame());

@@ -16,11 +16,13 @@ function shuffle<T>(array: T[]): void {
 export interface SavedGame {
   data: GameState;
   undoStack: ChallengeState[];
+  challengesHidden?: boolean;
 }
 
 export class GameService {
   private data: GameState;
   private undoStack: ChallengeState[];
+  private challengesHidden: boolean;
 
   constructor(
     savedGame: SavedGame,
@@ -30,16 +32,18 @@ export class GameService {
   ) {
     this.data = structuredClone(savedGame.data);
     this.undoStack = structuredClone(savedGame.undoStack);
+    this.challengesHidden = savedGame.challengesHidden ?? false;
   }
 
   public async loadFromFile(): Promise<void> {
     const savedGame = await this.reload();
     this.data = structuredClone(savedGame.data);
     this.undoStack = structuredClone(savedGame.undoStack);
+    this.challengesHidden = savedGame.challengesHidden ?? false;
   }
 
   private async saveToFile(): Promise<void> {
-    await this.persist({data: this.data, undoStack: this.undoStack});
+    await this.persist({data: this.data, undoStack: this.undoStack, challengesHidden: this.challengesHidden});
   }
 
   public async initializeNewGame(): Promise<void> {
@@ -68,11 +72,16 @@ export class GameService {
   }
 
   public getChallenges(): Challenge[] {
-    return this.data.challenges;
+    return this.challengesHidden ? [] : this.data.challenges;
   }
 
   public getBattles(): Challenge[] {
-    return this.data.battles;
+    return this.challengesHidden ? [] : this.data.battles;
+  }
+
+  public async toggleChallengeVisibility(): Promise<void> {
+    this.challengesHidden = !this.challengesHidden;
+    await this.saveToFile();
   }
 
   public getRegions(): Region[] {
