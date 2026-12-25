@@ -66,12 +66,16 @@ test('keeps concurrent saves, undo history, reloads and resets isolated across r
   assert.equal(other.getRegions().find(r => r.id === 'fraserview')!.team, 'BLUE');
   assert.equal(loaded.getChallenges().find(c => c.id === activeId)!.team, 'RED');
   assert.equal(await loaded.undo(), true);
+  assert.equal(loaded.getRegions().find(r => r.id === 'fraserview')!.team, 'NONE');
+  assert.equal(loaded.getChallenges().find(c => c.id === activeId)!.team, 'RED');
+  assert.equal(await loaded.undo(), true);
   assert.deepEqual(loaded.getChallenges(), before);
   const otherSaved = JSON.parse(await fs.readFile(dataFile, 'utf-8'))[ids[1]!];
   await loaded.initializeNewGame();
   const resetSave = JSON.parse(await fs.readFile(dataFile, 'utf-8'));
   assert.deepEqual(resetSave[ids[1]!], otherSaved);
   assert.equal(resetSave[ids[0]!].undoStack.length, 0);
+  assert.equal(resetSave[ids[0]!].redoStack.length, 0);
   assert.equal(loaded.getRegions().find(r => r.id === 'fraserview')!.team, 'NONE');
   await loaded.claimRegion('fraserview', 'RED');
   await loaded.loadFromFile();
@@ -238,10 +242,8 @@ test('redo restores the exact cards, survives a restart and rejects stale confir
   assert.equal(await loaded.redo(first.id), false);
   assert.equal(await loaded.redo(), true);
   assert.deepEqual(loaded.getChallenges(), cards);
-  await loaded.lockRegion('fraserview', 'BATTLE');
   assert.equal(await loaded.redo(first.id), true);
   assert.deepEqual(loaded.getBattles().find(b => b.status === 'ACTIVE'), battle);
-  assert.equal(loaded.getRegions().find(r => r.id === 'fraserview')!.lock, 'BATTLE');
   assert.equal(await loaded.redo(), false);
   await loaded.undo();
   await loaded.toggleChallengeVisibility();
@@ -258,6 +260,66 @@ test('redo restores the exact cards, survives a restart and rejects stale confir
   await loaded.undo();
   await loaded.initializeNewGame();
   assert.equal(loaded.getRedoAction(), null);
+});
+
+test('map changes share history with cards and restore the exact region after a restart', async t => {
+  const {directory, dataFile, defaultFile, store} = await fixture();
+  t.after(() => fs.rm(directory, {recursive: true, force: true}));
+  const id = await store.createGame();
+  const game = store.getGame(id)!;
+  const region = (g: typeof game) => g.getRegions().find(r => r.id === 'fraserview')!;
+  await game.claimRegion('fraserview', 'RED');
+  const battle = await game.startBattle();
+  await game.claimRegion('fraserview', 'BLUE');
+  await game.lockRegion('fraserview', 'LOCK');
+  await game.lockRegion('fraserview', 'BATTLE');
+  await game.lockRegion('fraserview', 'NONE');
+  await game.claimRegion('fraserview', 'NONE');
+  const loaded = (await new GameStore(dataFile, defaultFile).loadGame(id))!;
+  assert.equal(loaded.getUndoAction()?.action, 'change Victoria-Fraserview from Blue to Unclaimed');
+  for (const [team, lock] of [['BLUE', 'NONE'], ['BLUE', 'BATTLE'], ['BLUE', 'LOCK'], ['BLUE', 'NONE'], ['RED', 'NONE']]) {
+    assert.equal(await loaded.undo(), true);
+    assert.equal(region(loaded).team, team);
+    assert.equal(region(loaded).lock, lock);
+    assert.deepEqual(loaded.getBattles().find(b => b.status === 'ACTIVE'), battle);
+  }
+  assert.equal(await loaded.undo(), true);
+  assert.equal(loaded.getBattles().some(b => b.status === 'ACTIVE'), false);
+  assert.equal(region(loaded).team, 'RED');
+  assert.equal(await loaded.undo(), true);
+  assert.equal(region(loaded).team, 'NONE');
+  const restored = (await new GameStore(dataFile, defaultFile).loadGame(id))!;
+  for (let i = 0; i < 7; i++) assert.equal(await restored.redo(), true);
+  assert.deepEqual(restored.getRegions(), game.getRegions());
+  assert.deepEqual(restored.getBattles(), game.getBattles());
+  assert.equal(await restored.redo(), false);
+});
+
+test('only effective changes count toward the 20-action limit and invalidate redo', async t => {
+  const {directory, store} = await fixture();
+  t.after(() => fs.rm(directory, {recursive: true, force: true}));
+  const game = store.getGame(await store.createGame())!;
+  await game.claimRegion('fraserview', 'RED');
+  for (let i = 0; i < 20; i++) await game.lockRegion('fraserview', i % 2 ? 'NONE' : 'LOCK');
+  for (let i = 0; i < 20; i++) assert.equal(await game.undo(), true);
+  assert.equal(await game.undo(), false);
+  assert.equal(game.getRegions().find(r => r.id === 'fraserview')!.team, 'RED');
+  await game.toggleChallengeVisibility();
+  assert.equal(await game.redo(), true);
+  const next = game.getRedoAction();
+  await game.claimRegion('fraserview', 'BLUE');
+  await game.lockRegion('fraserview', 'LOCK');
+  await game.lockRegion('missing', 'LOCK');
+  assert.deepEqual(game.getRedoAction(), next);
+  assert.equal(await game.redo(), true);
+  await game.claimRegion('fraserview', 'RED');
+  assert.ok(game.getRedoAction());
+  await game.claimRegion('fraserview', 'BLUE');
+  assert.equal(game.getRedoAction(), null);
+  assert.equal(await game.undo(), true);
+  assert.equal(await game.undo(), true);
+  assert.equal(await game.undo(), true);
+  assert.equal(await game.undo(), false);
 });
 
 test('API creates games and scopes data, edits and resets to the requested game', async t => {

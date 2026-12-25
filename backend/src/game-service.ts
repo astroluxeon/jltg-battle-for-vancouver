@@ -5,7 +5,9 @@ import {GameState, Region, Challenge, Team, Lock, ChallengeState, HistoryAction}
 
 const DEFAULT_FILE = path.join(process.cwd(), 'game-default.json');
 const ACTIVE_DECK_SIZE = 6;
-const MAX_HISTORY = 10;
+const MAX_HISTORY = 20;
+const teamNames = {NONE: 'Unclaimed', RED: 'Red', BLUE: 'Blue'};
+const lockNames = {NONE: 'unlocked', LOCK: 'locked', BATTLE: 'battle locked'};
 
 function shuffle<T>(array: T[]): void {
   for (let i = array.length - 1; i > 0; i--) {
@@ -14,12 +16,9 @@ function shuffle<T>(array: T[]): void {
   }
 }
 
-interface SavedHistoryEntry extends ChallengeState {
-  id?: string;
-  action?: string;
-}
-
-type HistoryEntry = ChallengeState & HistoryAction;
+type HistoryState = ChallengeState | {region: Region};
+type SavedHistoryEntry = HistoryState & Partial<HistoryAction>;
+type HistoryEntry = HistoryState & HistoryAction;
 
 function loadHistory(entries: SavedHistoryEntry[]): HistoryEntry[] {
   return structuredClone(entries).map(entry => ({
@@ -84,17 +83,19 @@ export class GameService {
     await this.saveToFile();
   }
 
-  private snapshot(action: string): HistoryEntry {
+  private snapshot(action: string, region?: Region): HistoryEntry {
+    const id = randomUUID();
+    if (region) return {id, action, region: structuredClone(region)};
     return {
-      id: randomUUID(),
+      id,
       action,
       challenges: structuredClone(this.data.challenges),
       battles: structuredClone(this.data.battles)
     };
   }
 
-  private saveGameState(action: string): void {
-    this.undoStack.push(this.snapshot(action));
+  private saveGameState(action: string, region?: Region): void {
+    this.undoStack.push(this.snapshot(action, region));
     if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift();
     this.redoStack = [];
   }
@@ -165,10 +166,11 @@ export class GameService {
   }
 
   public async claimRegion(id: string, team: Team): Promise<void> {
-    const region = this.data.regions[id];
+    const region = Object.hasOwn(this.data.regions, id) ? this.data.regions[id] : undefined;
 
     if (region) {
-      if (region.lock !== 'NONE') return;
+      if (region.lock !== 'NONE' || region.team === team || !Object.hasOwn(teamNames, team)) return;
+      this.saveGameState(`change ${region.name} from ${teamNames[region.team]} to ${teamNames[team]}`, region);
       region.team = team;
       await this.saveToFile();
       console.log(`${region.name} claimed by ${team}`);
@@ -178,14 +180,15 @@ export class GameService {
   }
 
   public async lockRegion(id: string, lock: Lock): Promise<void> {
-    const region = this.data.regions[id];
+    const region = Object.hasOwn(this.data.regions, id) ? this.data.regions[id] : undefined;
 
     if (region) {
+      if (region.lock === lock || !Object.hasOwn(lockNames, lock)) return;
+      this.saveGameState(`change ${region.name} from ${lockNames[region.lock]} to ${lockNames[lock]}`, region);
       region.lock = lock;
       await this.saveToFile();
 
-      const action = {NONE: 'unlocked', LOCK: 'locked', BATTLE: 'battle locked'}[lock];
-      console.log(`${region.name} ${action} by ${region.team}`);
+      console.log(`${region.name} ${lockNames[lock]} by ${region.team}`);
     }
   }
 
@@ -196,37 +199,41 @@ export class GameService {
   public getUndoAction(): HistoryAction | null {
     const entry = this.undoStack.at(-1);
     if (!entry) return null;
-    return {id: entry.id, action: this.challengesHidden ? 'Previous action' : entry.action};
+    const hidden = this.challengesHidden && !('region' in entry);
+    return {id: entry.id, action: hidden ? 'Previous action' : entry.action};
   }
 
   public getRedoAction(): HistoryAction | null {
     const entry = this.redoStack.at(-1);
-    if (!entry || this.challengesHidden) return null;
+    if (!entry || (this.challengesHidden && !('region' in entry))) return null;
     return {id: entry.id, action: entry.action};
   }
 
-  private async restore(entry: HistoryEntry): Promise<void> {
-    this.data.challenges = entry.challenges;
-    this.data.battles = entry.battles;
+  private async restore(source: HistoryEntry[], destination: HistoryEntry[], expectedId?: string): Promise<boolean> {
+    const entry = source.at(-1);
+    if (!entry || (expectedId !== undefined && entry.id !== expectedId)) return false;
+    if ('region' in entry) {
+      const current = this.data.regions[entry.region.id];
+      if (!current) return false;
+      destination.push(this.snapshot(entry.action, current));
+      this.data.regions[entry.region.id] = entry.region;
+    } else {
+      destination.push(this.snapshot(entry.action));
+      this.data.challenges = entry.challenges;
+      this.data.battles = entry.battles;
+    }
+    source.pop();
     await this.saveToFile();
+    return true;
   }
 
   public async undo(expectedId?: string): Promise<boolean> {
-    const previous = this.undoStack.at(-1);
-    if (!previous || (expectedId !== undefined && previous.id !== expectedId)) return false;
-    this.undoStack.pop();
-    this.redoStack.push(this.snapshot(previous.action));
-    await this.restore(previous);
-    return true;
+    return this.restore(this.undoStack, this.redoStack, expectedId);
   }
 
   public async redo(expectedId?: string): Promise<boolean> {
-    const next = this.redoStack.at(-1);
-    if (!next || this.challengesHidden || (expectedId !== undefined && next.id !== expectedId)) return false;
-    this.redoStack.pop();
-    this.undoStack.push(this.snapshot(next.action));
-    await this.restore(next);
-    return true;
+    if (!this.getRedoAction()) return false;
+    return this.restore(this.redoStack, this.undoStack, expectedId);
   }
 
   public async swapActiveChallenge(deactivate: number, activate: number): Promise<void> {
