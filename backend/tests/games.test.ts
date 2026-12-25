@@ -342,6 +342,35 @@ test('only effective changes count toward the 20-action limit and invalidate red
   assert.equal(await game.undo(), false);
 });
 
+test('console messages match the game log and replacements survive undo, redo and reload', async t => {
+  const {directory, dataFile, defaultFile, store} = await fixture();
+  t.after(() => fs.rm(directory, {recursive: true, force: true}));
+  const id = await store.createGame();
+  const game = store.getGame(id)!;
+  const messages: string[] = [];
+  t.mock.method(console, 'log', (action: string) => messages.push(action));
+  const active = game.getChallenges().find(c => c.status === 'ACTIVE')!;
+  const inactive = game.getChallenges().find(c => c.status === 'INACTIVE')!;
+  await game.claimRegion('downtown', 'BLUE');
+  const battle = await game.startBattle();
+  assert.ok(battle);
+  await game.completeBattle(battle.id, 'RED');
+  await game.undo();
+  await game.swapActiveChallenge(active.id, inactive.id);
+  const loaded = (await new GameStore(dataFile, defaultFile).loadGame(id))!;
+  assert.equal(loaded.getUndoAction()?.action, `${battle.id}. ${battle.name} started`);
+  assert.equal(loaded.getRedoAction()?.action, `${battle.id}. ${battle.name} won by RED`);
+  assert.equal(await loaded.undo(), true);
+  assert.equal(await loaded.redo(), true);
+  assert.equal(await loaded.redo(), true);
+  assert.equal(loaded.getChallenges().find(c => c.id === active.id)?.status, 'INACTIVE');
+  assert.equal(loaded.getChallenges().find(c => c.id === inactive.id)?.status, 'ACTIVE');
+  assert.deepEqual(messages, loaded.getGameLog().map(entry => entry.action));
+  await loaded.toggleChallengeVisibility();
+  await loaded.undo();
+  assert.equal(messages.at(-1), 'Challenge action hidden');
+});
+
 test('API creates games and scopes data, edits and resets to the requested game', async t => {
   const {directory, store} = await fixture();
   t.after(() => fs.rm(directory, {recursive: true, force: true}));
@@ -381,9 +410,13 @@ test('API creates games and scopes data, edits and resets to the requested game'
   assert.equal(inactive.status, 'ACTIVE');
   assert.deepEqual(await readLog(), log);
   assert.equal((await command('banana')).status, 403);
+  assert.equal((await fetch(`${base}/${first}/undo`).then(r => r.json())).action, log[0].action);
   assert.equal((await fetch(`${base}/${first}/undo`, {method: 'POST'})).status, 200);
   assert.equal((await fetch(`${base}/${first}/redo`, {method: 'POST'})).status, 200);
-  assert.deepEqual(await readLog(), log);
+  assert.deepEqual((await readLog()).map((entry: {action: string}) => entry.action), [
+    log[0].action, `Undo ${log[0].action}`, `Redo ${log[0].action}`
+  ]);
+  assert.equal(store.getGame(first)!.getChallenges().find(c => c.id === inactive.id)?.status, 'ACTIVE');
   const otherBefore = await read(second);
   assert.equal((await command('bloodorange')).status, 200);
   assert.deepEqual(await readLog(), []);

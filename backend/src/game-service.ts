@@ -16,16 +16,39 @@ function shuffle<T>(array: T[]): void {
 }
 
 type HistoryState = ChallengeState | {region: Region};
-type HistoryEntry = HistoryState & HistoryAction & {keywordAction?: true};
+type HistoryEntry = HistoryState & HistoryAction;
 type SavedHistoryEntry = HistoryState & Partial<HistoryAction> & {keywordAction?: true};
 type SavedLogEntry = GameLogEntry & {cardAction: boolean};
 
 function loadHistory(entries: SavedHistoryEntry[]): HistoryEntry[] {
-  return structuredClone(entries).map(entry => ({
+  // Older saves could contain a replacement and card snapshots from before it.
+  const boundary = entries.findLastIndex(entry => entry.keywordAction || entry.action?.includes(' replaced by ')
+    || entry.action?.startsWith('replace “'));
+  const available = entries.filter((entry, index) => 'region' in entry || index > boundary);
+  return structuredClone(available).map(entry => ({
     ...entry,
     id: entry.id ?? randomUUID(),
     action: entry.action ?? 'Previous action'
   }));
+}
+
+function swapCards(challenges: Challenge[], deactivate: number, activate: number): boolean {
+  const outgoing = challenges.find(c => c.id === deactivate);
+  const incoming = challenges.find(c => c.id === activate);
+  if (outgoing?.status !== 'ACTIVE' || incoming?.status !== 'INACTIVE') return false;
+  outgoing.status = 'INACTIVE';
+  incoming.status = 'ACTIVE';
+  return true;
+}
+
+function updateHistoryAfterSwap(stack: HistoryEntry[], deactivate: number, activate: number): HistoryEntry[] {
+  // Keep independent map moves even when an older deck cannot accept the replacement.
+  let compatible = true;
+  return stack.toReversed().filter(entry => {
+    if ('region' in entry) return true;
+    if (compatible) compatible = swapCards(entry.challenges, deactivate, activate);
+    return compatible;
+  }).reverse();
 }
 
 export interface SavedGame {
@@ -93,8 +116,8 @@ export class GameService {
     await this.saveToFile();
   }
 
-  private logAction(action: string, cardAction: boolean): void {
-    this.gameLog.push({timestamp: new Date().toISOString(), action, cardAction});
+  private displayAction(entry: SavedLogEntry): string {
+    return this.challengesHidden && entry.cardAction ? 'Challenge action hidden' : entry.action;
   }
 
   public getLogSize(): number {
@@ -102,9 +125,9 @@ export class GameService {
   }
 
   public getGameLog(): GameLogEntry[] {
-    return this.gameLog.map(({timestamp, action, cardAction}) => ({
-      timestamp,
-      action: this.challengesHidden && cardAction ? 'Challenge action hidden' : action
+    return this.gameLog.map(entry => ({
+      timestamp: entry.timestamp,
+      action: this.displayAction(entry)
     }));
   }
 
@@ -119,15 +142,20 @@ export class GameService {
     };
   }
 
-  private remember(entry: HistoryEntry): void {
-    this.undoStack.push(entry);
-    if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift();
-    this.redoStack = [];
-  }
-
-  private saveGameState(action: string, region?: Region): void {
-    this.remember(this.snapshot(action, region));
-    this.logAction(action, !region);
+  private async saveAction(entry: HistoryEntry, command?: 'Undo' | 'Redo'): Promise<void> {
+    if (!command) {
+      this.undoStack.push(entry);
+      if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift();
+      this.redoStack = [];
+    }
+    const record = {
+      timestamp: new Date().toISOString(),
+      action: command ? `${command} ${entry.action}` : entry.action,
+      cardAction: !('region' in entry)
+    };
+    this.gameLog.push(record);
+    await this.saveToFile();
+    console.log(this.displayAction(record));
   }
 
   public getChallenges(): Challenge[] {
@@ -167,11 +195,11 @@ export class GameService {
 
     if (challenge && challenge.status === 'ACTIVE') {
       const outcome = team === 'NONE' ? 'skipped' : `completed by ${team}`;
-      this.saveGameState(`${challenge.id}. ${challenge.name} ${outcome}`);
+      const previous = this.snapshot(`${challenge.id}. ${challenge.name} ${outcome}`);
       challenge.status = 'COMPLETED';
       challenge.team = team;
       this.drawChallenge();
-      await this.saveToFile();
+      await this.saveAction(previous);
     }
   }
 
@@ -179,9 +207,9 @@ export class GameService {
     if (this.challengesHidden) return null;
     const battle = this.pickInactiveCard(this.data.battles);
     if (!battle) return null;
-    this.saveGameState(`${battle.id}. ${battle.name} started`);
+    const previous = this.snapshot(`${battle.id}. ${battle.name} started`);
     battle.status = 'ACTIVE';
-    await this.saveToFile();
+    await this.saveAction(previous);
     return battle;
   }
 
@@ -189,10 +217,10 @@ export class GameService {
     const battle = this.data.battles.find(c => c.id === id);
 
     if (battle && battle.status === 'ACTIVE') {
-      this.saveGameState(`${battle.id}. ${battle.name} won by ${team}`);
+      const previous = this.snapshot(`${battle.id}. ${battle.name} won by ${team}`);
       battle.status = 'COMPLETED';
       battle.team = team;
-      await this.saveToFile();
+      await this.saveAction(previous);
     }
   }
 
@@ -202,10 +230,9 @@ export class GameService {
     if (region) {
       if (region.lock !== 'NONE' || region.team === team || !['RED', 'BLUE', 'NONE'].includes(team)) return;
       const action = team === 'NONE' ? `${region.name} reset` : `${region.name} claimed by ${team}`;
-      this.saveGameState(action, region);
+      const previous = this.snapshot(action, region);
       region.team = team;
-      await this.saveToFile();
-      console.log(action);
+      await this.saveAction(previous);
     } else {
       console.log(`Region ${id} not found.`);
     }
@@ -218,11 +245,9 @@ export class GameService {
       if (region.lock === lock || !Object.hasOwn(lockNames, lock)) return;
       const owner = region.team === 'NONE' ? '' : ` by ${region.team}`;
       const action = `${region.name} ${lockNames[lock]}${owner}`;
-      this.saveGameState(action, region);
+      const previous = this.snapshot(action, region);
       region.lock = lock;
-      await this.saveToFile();
-
-      console.log(action);
+      await this.saveAction(previous);
     }
   }
 
@@ -254,15 +279,12 @@ export class GameService {
       destination.push(this.snapshot(entry.action, current));
       this.data.regions[entry.region.id] = entry.region;
     } else {
-      const inverse = this.snapshot(entry.action);
-      if (entry.keywordAction) inverse.keywordAction = true;
-      destination.push(inverse);
+      destination.push(this.snapshot(entry.action));
       this.data.challenges = entry.challenges;
       this.data.battles = entry.battles;
     }
     source.pop();
-    if (!entry.keywordAction) this.logAction(`${command} ${entry.action}`, !('region' in entry));
-    await this.saveToFile();
+    await this.saveAction(entry, command);
     return true;
   }
 
@@ -276,16 +298,9 @@ export class GameService {
   }
 
   public async swapActiveChallenge(deactivate: number, activate: number): Promise<void> {
-    const challenge1 = this.data.challenges.find(c => c.id === deactivate);
-    const challenge2 = this.data.challenges.find(c => c.id === activate);
-
-    if (challenge1?.status === 'ACTIVE' && challenge2?.status === 'INACTIVE') {
-      const action = `${challenge1.id}. ${challenge1.name} replaced by ${challenge2.id}. ${challenge2.name}`;
-      this.remember({...this.snapshot(action), keywordAction: true});
-      challenge1.status = 'INACTIVE';
-      challenge2.status = 'ACTIVE';
-    }
-
+    if (!swapCards(this.data.challenges, deactivate, activate)) return;
+    this.undoStack = updateHistoryAfterSwap(this.undoStack, deactivate, activate);
+    this.redoStack = updateHistoryAfterSwap(this.redoStack, deactivate, activate);
     await this.saveToFile();
   }
 
