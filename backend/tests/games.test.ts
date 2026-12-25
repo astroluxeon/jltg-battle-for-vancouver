@@ -143,6 +143,39 @@ test('server leaves saves unread until requested and loads only the supplied gam
   assert.deepEqual(afterCreate['BR8K2Q'], saves['BR8K2Q']);
 });
 
+test('challenge visibility is scoped to a game and survives a restart', async t => {
+  const {directory, dataFile, defaultFile, store} = await fixture();
+  t.after(() => fs.rm(directory, {recursive: true, force: true}));
+  const id = await store.createGame();
+  const otherId = await store.createGame();
+  const {server, io} = createGameServer(store);
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>(resolve => io.close(() => resolve())));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const base = `http://127.0.0.1:${address.port}/api/games`;
+  const read = async (gameId: string, route = 'data') => (await fetch(`${base}/${gameId}/${route}`)).json();
+  const toggle = () => fetch(`${base}/${id}/reset`, {method: 'POST', headers: {'Reset-Key': 'lime'}});
+  await fetch(`${base}/${id}/battles/new`, {method: 'POST'});
+  const before = await read(id);
+  const other = await read(otherId);
+  assert.ok(before.challenges.length && before.battles.length);
+
+  assert.equal((await toggle()).status, 204);
+  assert.deepEqual(await read(id), {regions: before.regions, challenges: [], battles: []});
+  assert.deepEqual(await read(id, 'challenges'), []);
+  assert.deepEqual(await read(id, 'battles'), []);
+  assert.deepEqual(await read(otherId), other);
+  const reloaded = await new GameStore(dataFile, defaultFile).loadGame(id);
+  assert.deepEqual(reloaded?.getChallenges(), []);
+  assert.deepEqual(reloaded?.getBattles(), []);
+
+  assert.equal((await toggle()).status, 204);
+  assert.deepEqual(await read(id), before);
+  assert.equal(await store.getGame(id)!.undo(), true);
+  assert.ok(store.getGame(id)!.getBattles().every(battle => battle.status === 'INACTIVE'));
+});
+
 test('API creates games and scopes data, edits and resets to the requested game', async t => {
   const {directory, store} = await fixture();
   t.after(() => fs.rm(directory, {recursive: true, force: true}));

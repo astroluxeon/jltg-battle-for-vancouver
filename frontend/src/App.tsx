@@ -26,6 +26,7 @@ function App() {
           'Reset-Key': keyword
         }
       }).then(response => {
+        if (response.status === 204) return;
         if (response.ok) {
           alert("Game successfully reset.");
         } else {
