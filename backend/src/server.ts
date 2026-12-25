@@ -75,9 +75,13 @@ export function createGameServer(gameStore: GameStore) {
   games.get('/challenges', (_req: Request, res: Response) => res.json(res.locals.gameService.getChallenges()));
   games.get('/battles', (_req: Request, res: Response) => res.json(res.locals.gameService.getBattles()));
 
+  games.get('/undo', (_req: Request, res: Response) => {
+    res.set('Cache-Control', 'no-store').json({canUndo: res.locals.gameService.hasUndoHistory()});
+  });
+
   games.post('/undo', async (req: Request, res: Response) => {
     const gameService: GameService = res.locals.gameService;
-    await gameService.undo();
+    if (!await gameService.undo()) return res.sendStatus(204);
     pushGameState(req);
     res.sendStatus(200);
   });

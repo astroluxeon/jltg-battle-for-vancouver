@@ -37,9 +37,23 @@ function App() {
     }
   };
 
-  const handleUndo = () => {
-    if (window.confirm("Are you sure you want to undo the previous action?")) {
-      fetch(`${API_BASE_URL}/undo`, { method: 'POST' });
+  const handleUndo = async () => {
+    const url = `${API_BASE_URL}/undo`;
+    try {
+      const history = await fetch(url, {cache: 'no-store'});
+      if (!history.ok) throw new Error('Unable to check undo history.');
+      const {canUndo} = await history.json();
+      if (!canUndo) {
+        alert("Undo history is empty.");
+        return;
+      }
+
+      if (!window.confirm("Are you sure you want to undo the previous action?")) return;
+      const response = await fetch(url, {method: 'POST'});
+      if (!response.ok) throw new Error('Unable to undo the previous action.');
+      if (response.status === 204) alert("Undo history is empty.");
+    } catch {
+      alert("Unable to undo. Please try again.");
     }
   };
 
