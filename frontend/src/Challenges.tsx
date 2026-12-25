@@ -78,7 +78,7 @@ export default function Challenges({gameId}: {gameId: string}) {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <p style={{ margin: 0, color: '#94a3b8', fontStyle: 'italic' }}>
-              {challengesHidden ? 'No active challenges' : 'No Active Battle'}
+              No Active Battle
             </p>
 
             {!challengesHidden && (
