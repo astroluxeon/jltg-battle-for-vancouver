@@ -382,7 +382,7 @@ test('console messages match the game log and replacements survive undo, redo an
   await loaded.resetGame();
   assert.deepEqual(messages.slice(-4), [
     `[${id}] Challenges revealed`,
-    `[${id}] Cleared undo, redo and game log`,
+    `[${id}] Cleared undo, redo and website log`,
     `[${id}] Reloaded game from disk`,
     `[${id}] Game reset`
   ]);
@@ -453,7 +453,19 @@ test('API creates games and scopes data, edits and resets to the requested game'
   ]);
   assert.equal(store.getGame(first)!.getChallenges().find(c => c.id === inactive.id)?.status, 'ACTIVE');
   const otherBefore = await read(second);
+  const output = t.mock.method(console, 'log', () => {});
+  const clear = t.mock.method(console, 'clear', () => {});
+  assert.equal((await fetch(`${base}/${first}/regions/downtown/claim?team=BLUE`, {method: 'POST'})).status, 200);
+  assert.equal((await command('lemon')).status, 403);
+  assert.equal((await fetch(`${base}/${first}/regions/downtown/claim?team=RED`, {method: 'POST'})).status, 200);
   assert.equal((await command('bloodorange')).status, 200);
+  assert.equal(clear.mock.callCount(), 0);
+  assert.deepEqual(output.mock.calls.map(call => call.arguments[0]), [
+    'Downtown claimed by BLUE',
+    `[${first}] Cleared undo, redo and website log`,
+    'Downtown claimed by RED',
+    `[${first}] Game reset`
+  ]);
   assert.deepEqual(await readLog(), []);
   assert.deepEqual(await read(second), otherBefore);
   assert.equal((await read(first)).regions.find((r: {id: string}) => r.id === 'fraserview').team, 'NONE');

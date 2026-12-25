@@ -6,7 +6,7 @@
   "scripts": {
     "test": "tsx --test tests/*.test.ts",
     "start": "node dist/backend/src/server.js",
-    "dev": "tsx watch src/server.ts",
+    "dev": "tsx watch --clear-screen=false src/server.ts",
     "build": "tsc"
   },
   "keywords": [],
