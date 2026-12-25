@@ -1,20 +1,19 @@
 import {useEffect, useState} from 'react';
 import {io} from 'socket.io-client';
-import {Challenge, Team} from '../../shared/types';
+import {Challenge, ChallengeState, Team} from '../../shared/types';
 import {SERVER_URL} from './config';
 
 export default function Challenges({gameId}: {gameId: string}) {
   const API_BASE_URL = `${SERVER_URL}/api/games/${encodeURIComponent(gameId)}`;
-  const [challenges, setChallenges] = useState<Challenge[]>([]);
-  const [battles, setBattles] = useState<Challenge[]>([]);
+  const [state, setState] = useState<ChallengeState & {challengesHidden: boolean}>({
+    challenges: [], battles: [], challengesHidden: true
+  });
+  const {challenges, battles, challengesHidden} = state;
 
   useEffect(() => {
     const socket = io(SERVER_URL, {auth: {gameId}});
 
-    socket.on('gameStateUpdate', (data) => {
-      setChallenges(data.challenges);
-      setBattles(data.battles);
-    });
+    socket.on('gameStateUpdate', setState);
 
     return () => {
       socket.disconnect();
@@ -33,8 +32,7 @@ export default function Challenges({gameId}: {gameId: string}) {
     fetch(`${API_BASE_URL}/battles/${challenge.id}?team=${team}`, { method: 'POST' });
   };
 
-  const challengesHidden = challenges.length === 0 && battles.length === 0;
-  const activeBattle = battles.find(b => b.status === 'ACTIVE');
+  const activeBattle = challengesHidden ? undefined : battles.find(b => b.status === 'ACTIVE');
 
   return (
     <div>
@@ -113,7 +111,7 @@ export default function Challenges({gameId}: {gameId: string}) {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            {challenges
+            {!challengesHidden && challenges
               .filter((challenge: Challenge) => challenge.type === 'CLAIM' && challenge.status !== 'INACTIVE')
               .sort((a: Challenge, b: Challenge) => {
                 if (a.status === 'COMPLETED' && b.status !== 'COMPLETED') return 1;

@@ -79,6 +79,10 @@ export class GameService {
     return this.challengesHidden ? [] : this.data.battles;
   }
 
+  public areChallengesHidden(): boolean {
+    return this.challengesHidden;
+  }
+
   public async toggleChallengeVisibility(): Promise<void> {
     this.challengesHidden = !this.challengesHidden;
     await this.saveToFile();
@@ -117,6 +121,7 @@ export class GameService {
   }
 
   public async startBattle(): Promise<Challenge | null> {
+    if (this.challengesHidden) return null;
     this.saveGameState();
     const battle = this.drawCard(this.data.battles);
     await this.saveToFile();

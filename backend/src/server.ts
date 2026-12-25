@@ -24,6 +24,7 @@ export function createGameServer(gameStore: GameStore) {
 
   const getGameState = (gameService: GameService) => ({
     regions: gameService.getRegions(),
+    challengesHidden: gameService.areChallengesHidden(),
     challenges: gameService.getChallenges(),
     battles: gameService.getBattles()
   });
@@ -83,6 +84,7 @@ export function createGameServer(gameStore: GameStore) {
 
   games.post('/battles/new', async (req: Request, res: Response) => {
     const gameService: GameService = res.locals.gameService;
+    if (gameService.areChallengesHidden()) return res.sendStatus(409);
     await gameService.startBattle();
     pushGameState(req);
     res.sendStatus(200);
@@ -110,7 +112,7 @@ export function createGameServer(gameStore: GameStore) {
     } else if (resetKey === 'lime') {
       await gameService.toggleChallengeVisibility();
       pushGameState(req);
-      res.sendStatus(204);
+      res.status(403).send("Unauthorized reset attempt.");
     } else if (resetKey === 'bloodorange') {
       await gameService.initializeNewGame();
       pushGameState(req);
