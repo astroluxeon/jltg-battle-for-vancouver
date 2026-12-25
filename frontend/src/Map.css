@@ -35,28 +35,53 @@
   padding: 14px;
 }
 
+.map-region-header,
 .map-lock-actions,
 .map-claim-actions {
   display: flex;
   gap: 12px;
 }
 
-.map-lock-actions button {
+.map-region-header {
+  align-items: center;
+  gap: 8px;
+}
+
+.map-region-header h2 {
   flex: 1;
-  min-height: 44px;
-  border: 2px solid transparent;
+  margin: 0;
+  font-size: clamp(18px, 5vw, 24px);
+  color: #1e293b;
+  line-height: 1.2;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.map-lock-actions {
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.map-lock-actions button {
+  width: 42px;
+  height: 32px;
+  padding: 0;
+  border: none;
   border-radius: 9999px;
-  background: #e2e8f0;
-  color: #334155;
+  background: #dcfce7;
   font-size: 14px;
-  font-weight: 700;
   cursor: pointer;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.map-lock-actions button[aria-label="Battle"] {
+  background: #e2e8f0;
 }
 
 .map-lock-actions button[aria-pressed="true"] {
-  border-color: #b91c1c;
   background: #fee2e2;
-  color: #991b1b;
+  box-shadow: inset 0 0 0 1px #fca5a5;
 }
 
 .map-claim-actions button {

@@ -164,10 +164,29 @@ export default function Map({gameId, regions}: {gameId: string; regions: Region[
           gap: '16px',
           boxSizing: 'border-box'
         }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <h2 style={{ margin: 0, fontSize: '24px', color: '#1e293b', lineHeight: '1.2', textAlign: 'left', flex: 1 }}>
+          <div className="map-region-header">
+            <h2>
               {selectedRegion.name}
             </h2>
+
+            <div className="map-lock-actions">
+              <button
+                aria-label="Lock"
+                title="Lock"
+                aria-pressed={selectedRegion.lock === 'LOCK'}
+                onClick={() => handleLock('LOCK')}
+              >
+                {selectedRegion.lock === 'LOCK' ? '🔒' : '🔓'}
+              </button>
+              <button
+                aria-label="Battle"
+                title="Battle"
+                aria-pressed={selectedRegion.lock === 'BATTLE'}
+                onClick={() => handleLock('BATTLE')}
+              >
+                ⚔️
+              </button>
+            </div>
 
             <button
               aria-label="Close region"
@@ -176,20 +195,10 @@ export default function Map({gameId, regions}: {gameId: string; regions: Region[
                 width: '32px', height: '32px', borderRadius: '16px',
                 border: 'none', backgroundColor: '#e2e8f0', color: '#475569',
                 fontWeight: 'bold', cursor: 'pointer',
-                flexShrink: 0,
-                marginLeft: '12px'
+                flexShrink: 0
               }}
             >
               ✕
-            </button>
-          </div>
-
-          <div className="map-lock-actions">
-            <button aria-pressed={selectedRegion.lock === 'LOCK'} onClick={() => handleLock('LOCK')}>
-              <span aria-hidden="true">🔒</span> Lock
-            </button>
-            <button aria-pressed={selectedRegion.lock === 'BATTLE'} onClick={() => handleLock('BATTLE')}>
-              <span aria-hidden="true">⚔️</span> Battle
             </button>
           </div>
 
