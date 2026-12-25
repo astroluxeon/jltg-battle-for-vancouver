@@ -1,0 +1,81 @@
+.map-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  background: #e2e8f0;
+  border: 2px solid #a8a8cc;
+  border-radius: 16px;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 10%);
+}
+
+.map-toolbar,
+.map-score,
+.map-zoom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-toolbar {
+  justify-content: space-between;
+}
+
+.map-score {
+  padding: 8px 12px;
+  background: rgb(255 255 255 / 85%);
+  border-radius: 9999px;
+  box-shadow: 0 4px 15px rgb(0 0 0 / 10%);
+  font-weight: bold;
+  font-size: 16px;
+}
+
+.map-region {
+  padding: 14px;
+}
+
+.map-claim-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.map-claim-actions button {
+  padding: 12px 6px;
+}
+
+.map-viewport svg {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (min-width: 701px) {
+  .map-panel {
+    flex: 1;
+    min-height: 500px;
+    padding: 20px;
+  }
+
+  .map-panel .map-viewport {
+    /* A zero pixel basis lets the viewport fill the space below the toolbar. */
+    flex: 1 1 0px;
+    min-height: 0;
+  }
+
+  .map-score {
+    gap: 15px;
+    padding: 10px 20px;
+    font-size: 18px;
+  }
+
+  .map-region {
+    position: absolute;
+    bottom: 30px;
+    left: 5%;
+    width: 90%;
+    padding: 24px;
+  }
+
+  .map-claim-actions button {
+    padding: 12px;
+  }
+}

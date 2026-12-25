@@ -180,7 +180,7 @@ function App() {
         </div>
       </div>
 
-      <div style={{ width: '95%', maxWidth: '1000px', boxSizing: 'border-box', flexGrow: 1 }}>
+      <div style={{ width: '95%', maxWidth: '1000px', boxSizing: 'border-box', flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
         {activeTab === 'map' && <Map key={gameId} gameId={gameId} />}
         {activeTab === 'challenges' && <Challenges key={gameId} gameId={gameId} />}
       </div>

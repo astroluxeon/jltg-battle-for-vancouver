@@ -4,6 +4,13 @@ import {TransformWrapper, TransformComponent} from "react-zoom-pan-pinch";
 import {Region, Team} from '../../shared/types';
 import {vancouverMapData} from './map-data';
 import {SERVER_URL} from './server-url';
+import './Map.css';
+
+// The source paths use equal steps in latitude and longitude. At Vancouver's
+// latitude, one degree of longitude covers less ground than one of latitude.
+const latitudeScale = 1 / Math.cos(49.25 * Math.PI / 180);
+const mapWidth = 800;
+const mapHeight = 385 * latitudeScale;
 
 export default function Map({gameId}: {gameId: string}) {
   const API_BASE_URL = `${SERVER_URL}/api/games/${encodeURIComponent(gameId)}`;
@@ -91,40 +98,7 @@ export default function Map({gameId}: {gameId: string}) {
   };
 
   return (
-    <div style={{
-      position: 'relative',
-      width: '100%',
-      height: '100%',
-      minHeight: '500px',
-      overflow: 'hidden',
-      backgroundColor: '#e2e8f0',
-      border: '2px solid #a8a8cc',
-      borderRadius: '16px',
-      boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
-      boxSizing: 'border-box',
-      padding: '60px 20px 20px 20px'
-    }}>
-      <div style={{
-        position: 'absolute',
-        top: '20px',
-        left: '20px',
-        display: 'flex',
-        gap: '15px',
-        padding: '10px 20px',
-        backgroundColor: 'rgba(255, 255, 255, 0.85)',
-        backdropFilter: 'blur(10px)',
-        WebkitBackdropFilter: 'blur(10px)',
-        borderRadius: '9999px',
-        boxShadow: '0 4px 15px rgba(0,0,0,0.1)',
-        zIndex: 10,
-        fontWeight: 'bold',
-        fontSize: '18px'
-      }}>
-        <span style={{ color: '#dc2626' }}>🔴 {redScore}</span>
-        <span style={{ color: '#cbd5e1' }}>|</span>
-        <span style={{ color: '#2563eb' }}>{blueScore} 🔵</span>
-      </div>
-
+    <div className="map-panel">
       <TransformWrapper
         initialScale={1}
         minScale={1}
@@ -134,36 +108,37 @@ export default function Map({gameId}: {gameId: string}) {
       >
         {({ zoomIn, zoomOut, resetTransform }) => (
           <React.Fragment>
-            <div style={{
-              position: 'absolute',
-              top: '20px',
-              right: '20px',
-              zIndex: 10,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px'
-            }}>
-              <button onClick={() => zoomIn()} style={zoomButtonStyle}>+</button>
-              <button onClick={() => zoomOut()} style={zoomButtonStyle}>-</button>
-              <button onClick={() => resetTransform()} style={{...zoomButtonStyle, fontSize: '16px'}}>↺</button>
+            <div className="map-toolbar">
+              <div className="map-score">
+                <span style={{ color: '#dc2626' }}>🔴 {redScore}</span>
+                <span style={{ color: '#cbd5e1' }}>|</span>
+                <span style={{ color: '#2563eb' }}>{blueScore} 🔵</span>
+              </div>
+              <div className="map-zoom">
+                <button aria-label="Zoom in" onClick={() => zoomIn()} style={zoomButtonStyle}>+</button>
+                <button aria-label="Zoom out" onClick={() => zoomOut()} style={zoomButtonStyle}>-</button>
+                <button aria-label="Reset zoom" onClick={() => resetTransform()} style={{...zoomButtonStyle, fontSize: '16px'}}>↺</button>
+              </div>
             </div>
 
             <TransformComponent
-              wrapperStyle={{ width: '100%', height: '100%' }}
-              contentStyle={{ width: '100%', height: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center' }}
+              wrapperClass="map-viewport"
+              wrapperStyle={{ width: '100%', aspectRatio: `${mapWidth} / ${mapHeight}` }}
+              contentStyle={{ width: '100%', height: '100%' }}
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 800 385"
+                viewBox={`0 0 ${mapWidth} ${mapHeight}`}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 style={{ width: '100%', height: '100%' }}
               >
                 <g
                   id="vancouver-neighborhoods"
+                  transform={`scale(1 ${latitudeScale})`}
                   fill="lightgray"
                   stroke="white"
-                  strokeWidth="2"
+                  strokeWidth="1.5"
                   style={{ cursor: 'pointer' }}
                   onClick={handleClaim}
                 >
@@ -172,6 +147,7 @@ export default function Map({gameId}: {gameId: string}) {
                       key={region.id}
                       id={region.id}
                       d={region.path}
+                      vectorEffect="non-scaling-stroke"
                       fill={getRegionColor(region.id)}
                       opacity={getRegionOpacity(region.id)}
                       style={{ transition: 'fill 0.2s ease, opacity 0.2s ease' }}
@@ -187,7 +163,7 @@ export default function Map({gameId}: {gameId: string}) {
                       <text
                         key={`lock-${region.id}`}
                         x={data.lockX}
-                        y={data.lockY}
+                        y={data.lockY * latitudeScale}
                         fontSize="22"
                         textAnchor="middle"
                       >
@@ -203,12 +179,7 @@ export default function Map({gameId}: {gameId: string}) {
       </TransformWrapper>
 
       {selectedRegion && (
-        <div style={{
-          position: 'absolute',
-          bottom: '30px',
-          left: '5%',
-          width: '90%',
-          padding: '24px',
+        <div className="map-region" style={{
           backgroundColor: 'rgba(255, 255, 255, 0.90)',
           backdropFilter: 'blur(12px)',
           WebkitBackdropFilter: 'blur(12px)',
@@ -263,12 +234,12 @@ export default function Map({gameId}: {gameId: string}) {
             </button>
           </div>
 
-          <div style={{ display: 'flex', gap: '12px' }}>
+          <div className="map-claim-actions">
             <button
               onClick={() => handleTeamSelect('RED')}
               disabled={selectedRegion.lock !== 'NONE'}
               style={{
-                flex: 1, padding: '12px', borderRadius: '9999px', border: 'none',
+                flex: 1, borderRadius: '9999px', border: 'none',
                 backgroundColor: selectedRegion.lock !== 'NONE' ? '#fca5a5' : '#ef4444',
                 color: 'white', fontWeight: 'bold', fontSize: '14px',
                 cursor: selectedRegion.lock !== 'NONE' ? 'not-allowed' : 'pointer',
@@ -281,7 +252,7 @@ export default function Map({gameId}: {gameId: string}) {
               onClick={() => handleTeamSelect('BLUE')}
               disabled={selectedRegion.lock !== 'NONE'}
               style={{
-                flex: 1, padding: '12px', borderRadius: '9999px', border: 'none',
+                flex: 1, borderRadius: '9999px', border: 'none',
                 backgroundColor: selectedRegion.lock !== 'NONE' ? '#93c5fd' : '#3b82f6',
                 color: 'white', fontWeight: 'bold', fontSize: '14px',
                 cursor: selectedRegion.lock !== 'NONE' ? 'not-allowed' : 'pointer',
@@ -294,7 +265,7 @@ export default function Map({gameId}: {gameId: string}) {
               onClick={() => handleTeamSelect('NONE')}
               disabled={selectedRegion.lock !== 'NONE'}
               style={{
-                flex: 1, padding: '12px', borderRadius: '9999px', border: 'none',
+                flex: 1, borderRadius: '9999px', border: 'none',
                 backgroundColor: selectedRegion.lock !== 'NONE' ? '#e2e8f0' : '#cbd5e1',
                 color: '#475569', fontWeight: 'bold', fontSize: '14px',
                 cursor: selectedRegion.lock !== 'NONE' ? 'not-allowed' : 'pointer',
