@@ -6,7 +6,6 @@ import {GameState, Region, Challenge, Team, Lock, ChallengeState, HistoryAction}
 const DEFAULT_FILE = path.join(process.cwd(), 'game-default.json');
 const ACTIVE_DECK_SIZE = 6;
 const MAX_HISTORY = 20;
-const teamNames = {NONE: 'Unclaimed', RED: 'Red', BLUE: 'Blue'};
 const lockNames = {NONE: 'unlocked', LOCK: 'locked', BATTLE: 'battle locked'};
 
 function shuffle<T>(array: T[]): void {
@@ -136,7 +135,8 @@ export class GameService {
     const challenge = this.data.challenges.find(c => c.id === id);
 
     if (challenge && challenge.status === 'ACTIVE') {
-      this.saveGameState(`complete “${challenge.name}” for ${team}`);
+      const outcome = team === 'NONE' ? 'skipped' : `completed by ${team}`;
+      this.saveGameState(`${challenge.id}. ${challenge.name} ${outcome}`);
       challenge.status = 'COMPLETED';
       challenge.team = team;
       this.drawChallenge();
@@ -148,7 +148,7 @@ export class GameService {
     if (this.challengesHidden) return null;
     const battle = this.pickInactiveCard(this.data.battles);
     if (!battle) return null;
-    this.saveGameState(`start “${battle.name}”`);
+    this.saveGameState(`${battle.id}. ${battle.name} started`);
     battle.status = 'ACTIVE';
     await this.saveToFile();
     return battle;
@@ -158,7 +158,7 @@ export class GameService {
     const battle = this.data.battles.find(c => c.id === id);
 
     if (battle && battle.status === 'ACTIVE') {
-      this.saveGameState(`award “${battle.name}” to ${team}`);
+      this.saveGameState(`${battle.id}. ${battle.name} won by ${team}`);
       battle.status = 'COMPLETED';
       battle.team = team;
       await this.saveToFile();
@@ -169,11 +169,12 @@ export class GameService {
     const region = Object.hasOwn(this.data.regions, id) ? this.data.regions[id] : undefined;
 
     if (region) {
-      if (region.lock !== 'NONE' || region.team === team || !Object.hasOwn(teamNames, team)) return;
-      this.saveGameState(`change ${region.name} from ${teamNames[region.team]} to ${teamNames[team]}`, region);
+      if (region.lock !== 'NONE' || region.team === team || !['RED', 'BLUE', 'NONE'].includes(team)) return;
+      const action = team === 'NONE' ? `${region.name} reset` : `${region.name} claimed by ${team}`;
+      this.saveGameState(action, region);
       region.team = team;
       await this.saveToFile();
-      console.log(`${region.name} claimed by ${team}`);
+      console.log(action);
     } else {
       console.log(`Region ${id} not found.`);
     }
@@ -184,11 +185,13 @@ export class GameService {
 
     if (region) {
       if (region.lock === lock || !Object.hasOwn(lockNames, lock)) return;
-      this.saveGameState(`change ${region.name} from ${lockNames[region.lock]} to ${lockNames[lock]}`, region);
+      const owner = region.team === 'NONE' ? '' : ` by ${region.team}`;
+      const action = `${region.name} ${lockNames[lock]}${owner}`;
+      this.saveGameState(action, region);
       region.lock = lock;
       await this.saveToFile();
 
-      console.log(`${region.name} ${lockNames[lock]} by ${region.team}`);
+      console.log(action);
     }
   }
 
@@ -241,7 +244,7 @@ export class GameService {
     const challenge2 = this.data.challenges.find(c => c.id === activate);
 
     if (challenge1?.status === 'ACTIVE' && challenge2?.status === 'INACTIVE') {
-      this.saveGameState(`replace “${challenge1.name}” with “${challenge2.name}”`);
+      this.saveGameState(`${challenge1.id}. ${challenge1.name} replaced by ${challenge2.id}. ${challenge2.name}`);
       challenge1.status = 'INACTIVE';
       challenge2.status = 'ACTIVE';
     }

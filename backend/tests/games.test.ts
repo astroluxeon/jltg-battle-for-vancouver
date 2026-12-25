@@ -229,12 +229,13 @@ test('redo restores the exact cards, survives a restart and rejects stale confir
   const game = store.getGame(id)!;
   const challenge = game.getChallenges().find(c => c.status === 'ACTIVE')!;
   await game.completeChallenge(challenge.id, 'RED');
+  assert.equal(game.getUndoAction()?.action, `${challenge.id}. ${challenge.name} completed by RED`);
   const cards = structuredClone(game.getChallenges());
   const battle = await game.startBattle();
   assert.ok(battle);
   await game.undo();
   const first = game.getRedoAction()!;
-  assert.ok(first.action?.includes(battle.name));
+  assert.equal(first.action, `${battle.id}. ${battle.name} started`);
   await game.undo();
   const restarted = new GameStore(dataFile, defaultFile);
   const loaded = (await restarted.loadGame(id))!;
@@ -271,12 +272,16 @@ test('map changes share history with cards and restore the exact region after a 
   await game.claimRegion('fraserview', 'RED');
   const battle = await game.startBattle();
   await game.claimRegion('fraserview', 'BLUE');
+  assert.equal(game.getUndoAction()?.action, 'Victoria-Fraserview claimed by BLUE');
   await game.lockRegion('fraserview', 'LOCK');
+  assert.equal(game.getUndoAction()?.action, 'Victoria-Fraserview locked by BLUE');
   await game.lockRegion('fraserview', 'BATTLE');
+  assert.equal(game.getUndoAction()?.action, 'Victoria-Fraserview battle locked by BLUE');
   await game.lockRegion('fraserview', 'NONE');
+  assert.equal(game.getUndoAction()?.action, 'Victoria-Fraserview unlocked by BLUE');
   await game.claimRegion('fraserview', 'NONE');
   const loaded = (await new GameStore(dataFile, defaultFile).loadGame(id))!;
-  assert.equal(loaded.getUndoAction()?.action, 'change Victoria-Fraserview from Blue to Unclaimed');
+  assert.equal(loaded.getUndoAction()?.action, 'Victoria-Fraserview reset');
   for (const [team, lock] of [['BLUE', 'NONE'], ['BLUE', 'BATTLE'], ['BLUE', 'LOCK'], ['BLUE', 'NONE'], ['RED', 'NONE']]) {
     assert.equal(await loaded.undo(), true);
     assert.equal(region(loaded).team, team);
