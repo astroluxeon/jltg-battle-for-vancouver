@@ -8,7 +8,7 @@ import {Server} from 'socket.io';
 import cors from 'cors';
 import {GameService} from './game-service';
 import {GameStore} from './game-store';
-import {Team, Lock} from "../../shared/types";
+import {Team, Lock, GameUpdate} from "../../shared/types";
 import {normalizeGameId} from '../../shared/game-id';
 
 interface ServerOptions {
@@ -42,9 +42,12 @@ export function createGameServer(gameStore: GameStore, options: ServerOptions = 
   app.use(cors());
   app.use(express.json());
 
-  const getGameState = (gameService: GameService) => ({
+  const getGameState = (gameService: GameService): GameUpdate => ({
     regions: gameService.getRegions(),
     challengesHidden: gameService.areChallengesHidden(),
+    canUndo: gameService.hasUndoHistory(),
+    canRedo: gameService.getRedoAction() !== null,
+    logSize: gameService.getLogSize(),
     challenges: gameService.getChallenges(),
     battles: gameService.getBattles()
   });
@@ -106,21 +109,32 @@ export function createGameServer(gameStore: GameStore, options: ServerOptions = 
   games.get('/regions', (_req: Request, res: Response) => res.json(res.locals.gameService.getRegions()));
   games.get('/challenges', (_req: Request, res: Response) => res.json(res.locals.gameService.getChallenges()));
   games.get('/battles', (_req: Request, res: Response) => res.json(res.locals.gameService.getBattles()));
+  games.get('/log', (_req: Request, res: Response) => {
+    res.set('Cache-Control', 'no-store').json(res.locals.gameService.getGameLog());
+  });
 
   games.get('/undo', (_req: Request, res: Response) => {
-    res.json({canUndo: res.locals.gameService.hasUndoHistory()});
+    const gameService: GameService = res.locals.gameService;
+    const entry = gameService.getUndoAction();
+    res.json({canUndo: !!entry, ...entry});
   });
 
-  games.post('/undo', async (req: Request, res: Response) => {
-    const id = gameId(req);
-    let undone = false;
-    const game = await gameStore.updateGame(id, async game => {
-      undone = await game.undo();
-    });
-    if (!game) return gameNotFound(res);
-    if (!undone) return res.sendStatus(204);
-    return sendUpdate(id, game, res);
+  games.get('/redo', (_req: Request, res: Response) => {
+    res.json(res.locals.gameService.getRedoAction());
   });
+
+  for (const action of ['undo', 'redo'] as const) {
+    games.post(`/${action}`, async (req: Request, res: Response) => {
+      const id = gameId(req);
+      let applied = false;
+      const game = await gameStore.updateGame(id, async game => {
+        applied = await game[action](req.body?.actionId);
+      });
+      if (!game) return gameNotFound(res);
+      if (!applied) return res.sendStatus(204);
+      return sendUpdate(id, game, res);
+    });
+  }
 
   games.post('/battles/new', async (req: Request, res: Response) => {
     const id = gameId(req);
@@ -148,7 +162,7 @@ export function createGameServer(gameStore: GameStore, options: ServerOptions = 
       return updateGame(req, res, game => game.toggleChallengeVisibility(), 403);
     }
     if (resetKey === 'bloodorange' || matchesResetKey(supplied, options.resetKey ?? null)) {
-      return updateGame(req, res, game => game.initializeNewGame());
+      return updateGame(req, res, game => game.resetGame());
     }
     return res.sendStatus(403);
   });

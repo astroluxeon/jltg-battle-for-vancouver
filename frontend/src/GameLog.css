@@ -1,0 +1,60 @@
+.game-log {
+  background: white;
+  border: 2px solid #a8a8cc;
+  border-radius: 16px;
+  overflow: hidden;
+  color: #1e293b;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 10%);
+}
+
+.game-log p {
+  padding: 28px 16px;
+}
+
+.game-log p:not(.empty-state) {
+  color: #475569;
+}
+
+.game-log table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.game-log th,
+.game-log td {
+  padding: 14px 16px;
+  vertical-align: top;
+}
+
+.game-log th {
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 13px;
+}
+
+.game-log td {
+  border-top: 1px solid #e2e8f0;
+  overflow-wrap: anywhere;
+}
+
+.game-log td:first-child {
+  width: 1%;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 500px) {
+  .game-log th,
+  .game-log td {
+    padding: 12px 10px;
+  }
+
+  .game-log td:first-child {
+    font-size: 13px;
+    line-height: 1.7;
+  }
+}

@@ -1,20 +1,33 @@
-import {useCallback, useState} from 'react'
+import {useCallback, useEffect, useState} from 'react'
+import {io} from 'socket.io-client';
+import type {GameUpdate} from '../../shared/types';
 import {SERVER_URL} from './server-url';
 import './App.css'
 import Map from './Map';
 import Challenges from './Challenges';
+import GameLog from './GameLog';
 import Index from './Index';
 import {forgetGame} from './game-session';
 
 function App() {
   const [gameId, setGameId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'map' | 'challenges'>('map');
+  const [game, setGame] = useState<GameUpdate | null>(null);
+  const [activeTab, setActiveTab] = useState<'Map' | 'Challenges' | 'Log'>('Map');
   const API_BASE_URL = `${SERVER_URL}/api/games/${encodeURIComponent(gameId ?? '')}`;
 
   const selectGame = useCallback((id: string) => {
-    setActiveTab('map');
+    setActiveTab('Map');
     setGameId(id);
   }, []);
+
+  useEffect(() => {
+    if (!gameId) return;
+    const socket = io(SERVER_URL || window.location.origin, {auth: {gameId}});
+    socket.on('gameStateUpdate', setGame);
+    return () => {
+      socket.disconnect();
+    };
+  }, [gameId]);
 
   const handleReset = () => {
     const keyword = window.prompt("To reset the game, enter \"bloodorange\" below:");
@@ -37,23 +50,25 @@ function App() {
     }
   };
 
-  const handleUndo = async () => {
-    const url = `${API_BASE_URL}/undo`;
+  const handleHistory = async (command: 'Undo' | 'Redo') => {
+    const operation = command.toLowerCase();
+    const url = `${API_BASE_URL}/${operation}`;
     try {
       const history = await fetch(url, {cache: 'no-store'});
-      if (!history.ok) throw new Error('Unable to check undo history.');
-      const {canUndo} = await history.json();
-      if (!canUndo) {
-        alert("Undo history is empty.");
-        return;
-      }
-
-      if (!window.confirm("Are you sure you want to undo the previous action?")) return;
-      const response = await fetch(url, {method: 'POST'});
-      if (!response.ok) throw new Error('Unable to undo the previous action.');
-      if (response.status === 204) alert("Undo history is empty.");
+      if (!history.ok) throw new Error('Unable to check history.');
+      const next = await history.json();
+      if (!next?.action) return;
+      const action = next.action.charAt(0).toUpperCase() + next.action.slice(1);
+      if (!window.confirm(`${command} this action?\n\n${action}`)) return;
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({actionId: next.id})
+      });
+      if (!response.ok) throw new Error('Unable to update history.');
+      if (response.status === 204) alert(`This action is no longer available to ${operation}.`);
     } catch {
-      alert("Unable to undo. Please try again.");
+      alert(`Unable to ${operation}. Please try again.`);
     }
   };
 
@@ -105,84 +120,36 @@ function App() {
           <p className="current-game-id">Game ID: <strong>{gameId}</strong></p>
           <button onClick={() => {
             forgetGame(gameId);
+            setGame(null);
             setGameId(null);
           }}>Switch Game</button>
         </div>
-        <div style={{
-          display: 'flex',
-          backgroundColor: '#e2e8f0',
-          padding: '6px',
-          borderRadius: '9999px',
-          boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.05)'
-        }}>
-          <button
-            onClick={() => setActiveTab('map')}
-            style={{
-              flex: 1, padding: '12px 20px', borderRadius: '9999px', border: 'none',
-              backgroundColor: activeTab === 'map' ? '#ffffff' : 'transparent',
-              color: activeTab === 'map' ? '#0f172a' : '#64748b',
-              fontWeight: 'bold', fontSize: '15px', cursor: 'pointer',
-              boxShadow: activeTab === 'map' ? '0 2px 8px rgba(0,0,0,0.1)' : 'none',
-              transition: 'all 0.2s ease-in-out'
-            }}
-          >
-            Map
-          </button>
-          <button
-            onClick={() => setActiveTab('challenges')}
-            style={{
-              flex: 1, padding: '12px 20px', borderRadius: '9999px', border: 'none',
-              backgroundColor: activeTab === 'challenges' ? '#ffffff' : 'transparent',
-              color: activeTab === 'challenges' ? '#0f172a' : '#64748b',
-              fontWeight: 'bold', fontSize: '15px', cursor: 'pointer',
-              boxShadow: activeTab === 'challenges' ? '0 2px 8px rgba(0,0,0,0.1)' : 'none',
-              transition: 'all 0.2s ease-in-out'
-            }}
-          >
-            Challenges
-          </button>
-        </div>
+        <nav className="game-tabs" aria-label="Game views">
+          {(['Map', 'Challenges', 'Log'] as const).map(tab => (
+            <button key={tab} aria-pressed={activeTab === tab} onClick={() => setActiveTab(tab)}>
+              {tab}
+            </button>
+          ))}
+        </nav>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 8px' }}>
+        <div className="game-actions">
           <button
             onClick={() => window.open('https://docs.google.com/document/d/1uHxpWV_sGMHQ17T4hG_Qxm5JjJ_uNXeDSoafO_Ndc8Q/edit?usp=sharing', '_blank', 'noopener,noreferrer')}
-            style={{
-              backgroundColor: '#c7dbf0', color: '#2563eb', padding: '6px 12px',
-              borderRadius: '9999px', border: 'none', cursor: 'pointer',
-              fontWeight: '700', fontSize: '12px'
-            }}
           >
-            📄 Rules
+            <span aria-hidden="true">📄 </span>Rules
           </button>
-
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button
-              onClick={handleUndo}
-              style={{
-                backgroundColor: '#c7dbf0', color: '#2563eb', padding: '6px 12px',
-                borderRadius: '9999px', border: 'none', cursor: 'pointer',
-                fontWeight: '700', fontSize: '12px'
-              }}
-            >
-              ↩️ Undo
-            </button>
-            <button
-              onClick={handleReset}
-              style={{
-                backgroundColor: '#fee2e2', color: '#dc2626', padding: '6px 12px',
-                borderRadius: '9999px', border: 'none', cursor: 'pointer',
-                fontWeight: '700', fontSize: '12px'
-              }}
-            >
-              ⚠️ Reset Game
-            </button>
-          </div>
+          <button onClick={() => handleHistory('Undo')} disabled={!game?.canUndo}><span aria-hidden="true">↩️ </span>Undo</button>
+          <button onClick={() => handleHistory('Redo')} disabled={!game?.canRedo}><span aria-hidden="true">↪️ </span>Redo</button>
+          <button className="game-reset" onClick={handleReset}><span aria-hidden="true">⚠️ </span>Reset Game</button>
         </div>
       </div>
 
       <div style={{ width: '95%', maxWidth: '1000px', boxSizing: 'border-box', flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
-        {activeTab === 'map' && <Map key={gameId} gameId={gameId} />}
-        {activeTab === 'challenges' && <Challenges key={gameId} gameId={gameId} />}
+        {activeTab === 'Map' && <Map key={gameId} gameId={gameId} regions={game?.regions ?? []} />}
+        {activeTab === 'Challenges' && <Challenges key={gameId} gameId={gameId} game={game} />}
+        {activeTab === 'Log' && game && (
+          <GameLog key={String(game.challengesHidden)} url={`${API_BASE_URL}/log`} logSize={game.logSize} />
+        )}
       </div>
       <br />
     </div>

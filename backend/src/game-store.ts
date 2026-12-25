@@ -127,7 +127,7 @@ export class GameStore {
       if (!game) throw new Error(`Game ${id} no longer exists in the save file.`);
       this.games[id] = structuredClone(game);
       return game;
-    }, this.defaultFile);
+    }, this.defaultFile, id);
   }
 
   private saveToFile(change?: {id: string; save: SavedGame}): Promise<void> {
