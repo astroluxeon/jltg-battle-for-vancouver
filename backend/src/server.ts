@@ -107,7 +107,20 @@ export function createGameServer(gameStore: GameStore, options: ServerOptions = 
   games.get('/challenges', (_req: Request, res: Response) => res.json(res.locals.gameService.getChallenges()));
   games.get('/battles', (_req: Request, res: Response) => res.json(res.locals.gameService.getBattles()));
 
-  games.post('/undo', (req: Request, res: Response) => updateGame(req, res, game => game.undo()));
+  games.get('/undo', (_req: Request, res: Response) => {
+    res.json({canUndo: res.locals.gameService.hasUndoHistory()});
+  });
+
+  games.post('/undo', async (req: Request, res: Response) => {
+    const id = gameId(req);
+    let undone = false;
+    const game = await gameStore.updateGame(id, async game => {
+      undone = await game.undo();
+    });
+    if (!game) return gameNotFound(res);
+    if (!undone) return res.sendStatus(204);
+    return sendUpdate(id, game, res);
+  });
 
   games.post('/battles/new', async (req: Request, res: Response) => {
     const id = gameId(req);

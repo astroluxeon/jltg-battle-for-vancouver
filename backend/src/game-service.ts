@@ -164,8 +164,12 @@ export class GameService {
     }
   }
 
+  public hasUndoHistory(): boolean {
+    return this.undoStack.length > 0;
+  }
+
   public async undo(): Promise<boolean> {
-    if (this.undoStack.length === 0) return false;
+    if (!this.hasUndoHistory()) return false;
 
     const prevState = this.undoStack.pop();
 

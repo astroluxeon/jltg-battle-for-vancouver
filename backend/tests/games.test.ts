@@ -161,7 +161,10 @@ test('challenge visibility is scoped to a game and survives a restart', async t 
   const base = `http://127.0.0.1:${address.port}/api/games`;
   const read = async (gameId: string, route = 'data') => (await fetch(`${base}/${gameId}/${route}`)).json();
   const toggle = () => fetch(`${base}/${id}/reset`, {method: 'POST', headers: {'Reset-Key': 'lime'}});
+  assert.deepEqual(await read(id, 'undo'), {canUndo: false});
   await fetch(`${base}/${id}/battles/new`, {method: 'POST'});
+  assert.deepEqual(await read(id, 'undo'), {canUndo: true});
+  assert.deepEqual(await read(otherId, 'undo'), {canUndo: false});
   const before = await read(id);
   const other = await read(otherId);
   assert.ok(before.challenges.length && before.battles.length);
@@ -179,7 +182,10 @@ test('challenge visibility is scoped to a game and survives a restart', async t 
 
   assert.equal((await toggle()).status, 403);
   assert.deepEqual(await read(id), before);
-  assert.equal(await store.getGame(id)!.undo(), true);
+  const undo = () => fetch(`${base}/${id}/undo`, {method: 'POST'});
+  assert.equal((await undo()).status, 200);
+  assert.deepEqual(await read(id, 'undo'), {canUndo: false});
+  assert.equal((await undo()).status, 204);
   assert.ok(store.getGame(id)!.getBattles().every(battle => battle.status === 'INACTIVE'));
 });
 
@@ -243,7 +249,7 @@ test('hosted games accept the original command keywords even with a configured r
   const afterOldCommand = JSON.parse(await fs.readFile(dataFile, 'utf-8'));
   assert.equal(afterOldCommand[id].undoStack.length, 1);
   assert.equal((await post('reset', 'lemon')).status, 403);
-  assert.equal((await post('undo')).status, 200);
+  assert.equal((await post('undo')).status, 204);
   assert.deepEqual(await read(), swapped);
 
   const saves = JSON.parse(await fs.readFile(dataFile, 'utf-8'));
