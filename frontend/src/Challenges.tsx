@@ -33,8 +33,7 @@ export default function Challenges({gameId}: {gameId: string}) {
     fetch(`${API_BASE_URL}/battles/${challenge.id}?team=${team}`, { method: 'POST' });
   };
 
-  if (challenges.length === 0 && battles.length === 0) return null;
-
+  const challengesHidden = challenges.length === 0 && battles.length === 0;
   const activeBattle = battles.find(b => b.status === 'ACTIVE');
 
   return (
@@ -80,16 +79,20 @@ export default function Challenges({gameId}: {gameId: string}) {
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <p style={{ margin: 0, color: '#94a3b8', fontStyle: 'italic' }}>No Active Battle</p>
+            <p style={{ margin: 0, color: '#94a3b8', fontStyle: 'italic' }}>
+              {challengesHidden ? 'No active challenges' : 'No Active Battle'}
+            </p>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
-              <button
-                onClick={handleStartBattle}
-                style={{ flex: 1, minWidth: '150px', padding: '12px', borderRadius: '9999px', border: 'none', backgroundColor: '#10b981', color: 'white', fontWeight: 'bold', fontSize: '14px', cursor: 'pointer', boxShadow: '0 4px 0 #047857' }}
-              >
-                Start Battle
-              </button>
-            </div>
+            {!challengesHidden && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
+                <button
+                  onClick={handleStartBattle}
+                  style={{ flex: 1, minWidth: '150px', padding: '12px', borderRadius: '9999px', border: 'none', backgroundColor: '#10b981', color: 'white', fontWeight: 'bold', fontSize: '14px', cursor: 'pointer', boxShadow: '0 4px 0 #047857' }}
+                >
+                  Start Battle
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
