@@ -1,7 +1,6 @@
-import React, {useState, useEffect, useMemo} from 'react';
-import {io} from 'socket.io-client';
+import React, {useState, useMemo} from 'react';
 import {TransformWrapper, TransformComponent} from "react-zoom-pan-pinch";
-import {Region, Team} from '../../shared/types';
+import {Lock, Region, Team} from '../../shared/types';
 import {vancouverMapData} from './map-data';
 import {SERVER_URL} from './config';
 import './Map.css';
@@ -12,26 +11,10 @@ const latitudeScale = 1 / Math.cos(49.25 * Math.PI / 180);
 const mapWidth = 800;
 const mapHeight = 385 * latitudeScale;
 
-export default function Map({gameId}: {gameId: string}) {
+export default function Map({gameId, regions}: {gameId: string; regions: Region[]}) {
   const API_BASE_URL = `${SERVER_URL}/api/games/${encodeURIComponent(gameId)}`;
-  const [regions, setRegions] = useState<Region[]>([]);
-  const [selectedRegion, setSelectedRegion] = useState<Region | null>(null);
-
-  useEffect(() => {
-    const socket = io(SERVER_URL, {auth: {gameId}});
-
-    socket.on('gameStateUpdate', (data) => {
-      setRegions(data.regions);
-      setSelectedRegion(currentSelected => {
-        if (!currentSelected) return null;
-        return data.regions.find((r: Region) => r.id === currentSelected.id) || null;
-      });
-    });
-
-    return () => {
-      socket.disconnect();
-    };
-  }, [gameId]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedRegion = regions.find(region => region.id === selectedId);
 
   const redScore = useMemo(() => {
     return regions.filter(r => r.team === 'RED').length;
@@ -51,28 +34,18 @@ export default function Map({gameId}: {gameId: string}) {
     if (target.id && target.id !== 'vancouver-neighborhoods') {
       const clickedRegion = regions.find(r => r.id === target.id);
       if (clickedRegion) {
-        setSelectedRegion(clickedRegion);
+        setSelectedId(clickedRegion.id);
       }
     }
   };
 
   const handleTeamSelect = (team: Team) => {
     updateRegion(`claim?team=${team}`);
-    setSelectedRegion(null);
+    setSelectedId(null);
   };
 
-  const handleLock = () => {
-    switch (selectedRegion?.lock) {
-      case "NONE":
-        updateRegion(`lock?lock=LOCK`);
-        break;
-      case "LOCK":
-        updateRegion(`lock?lock=BATTLE`);
-        break;
-      case "BATTLE":
-        updateRegion(`lock?lock=NONE`);
-        break;
-    }
+  const handleLock = (lock: Lock) => {
+    updateRegion(`lock?lock=${selectedRegion?.lock === lock ? 'NONE' : lock}`);
   };
 
   const getRegionColor = (id: string) => {
@@ -192,36 +165,13 @@ export default function Map({gameId}: {gameId: string}) {
           boxSizing: 'border-box'
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-              <h2 style={{ margin: 0, fontSize: '24px', color: '#1e293b', lineHeight: '1.2', textAlign: 'left', flex: 1 }}>
-                {selectedRegion.name}
-              </h2>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                <button
-                  onClick={handleLock}
-                  style={{
-                    margin: 0,
-                    padding: '6px 12px',
-                    fontSize: '14px',
-                    fontWeight: 'bold',
-                    color: selectedRegion.lock !== 'NONE' ? '#b91c1c' : '#15803d',
-                    backgroundColor: selectedRegion.lock !== 'NONE' ? '#fee2e2' : '#dcfce7',
-                    border: 'none',
-                    borderRadius: '9999px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
-                  }}
-                >
-                  {selectedRegion.lock !== 'NONE' ? (selectedRegion.lock === 'BATTLE' ? ' ⚔️ ' : ' 🔒 ') : ' 🔓 '}
-                </button>
-              </div>
-            </div>
+            <h2 style={{ margin: 0, fontSize: '24px', color: '#1e293b', lineHeight: '1.2', textAlign: 'left', flex: 1 }}>
+              {selectedRegion.name}
+            </h2>
 
             <button
-              onClick={() => setSelectedRegion(null)}
+              aria-label="Close region"
+              onClick={() => setSelectedId(null)}
               style={{
                 width: '32px', height: '32px', borderRadius: '16px',
                 border: 'none', backgroundColor: '#e2e8f0', color: '#475569',
@@ -231,6 +181,15 @@ export default function Map({gameId}: {gameId: string}) {
               }}
             >
               ✕
+            </button>
+          </div>
+
+          <div className="map-lock-actions">
+            <button aria-pressed={selectedRegion.lock === 'LOCK'} onClick={() => handleLock('LOCK')}>
+              <span aria-hidden="true">🔒</span> Lock
+            </button>
+            <button aria-pressed={selectedRegion.lock === 'BATTLE'} onClick={() => handleLock('BATTLE')}>
+              <span aria-hidden="true">⚔️</span> Battle
             </button>
           </div>
 

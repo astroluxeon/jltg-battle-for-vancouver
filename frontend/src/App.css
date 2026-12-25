@@ -129,6 +129,55 @@ html, body {
   color: #b91c1c;
 }
 
+.game-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+}
+
+.game-actions button {
+  background: #c7dbf0;
+  color: #1d4ed8;
+  padding: 8px 12px;
+  border-radius: 9999px;
+  border: none;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.game-actions button:first-child {
+  margin-right: auto;
+}
+
+.game-actions .game-reset {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.game-actions button:disabled {
+  background: #e2e8f0;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+@media (max-width: 420px) {
+  .game-actions {
+    gap: 6px;
+    padding: 0;
+  }
+
+  .game-actions button {
+    padding: 10px 8px;
+  }
+
+  .game-actions span {
+    display: none;
+  }
+}
+
 .current-game {
   display: flex;
   flex-wrap: wrap;

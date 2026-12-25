@@ -1,10 +1,11 @@
 import fs from 'fs/promises';
 import path from 'path';
+import {randomUUID} from 'node:crypto';
 import {GameState, Region, Challenge, Team, Lock, ChallengeState} from '../../shared/types';
 
 const DEFAULT_FILE = path.join(process.cwd(), 'game-default.json');
 const ACTIVE_DECK_SIZE = 6;
-const MAX_UNDO = 10;
+const MAX_HISTORY = 10;
 
 function shuffle<T>(array: T[]): void {
   for (let i = array.length - 1; i > 0; i--) {
@@ -13,15 +14,25 @@ function shuffle<T>(array: T[]): void {
   }
 }
 
+interface HistoryEntry extends ChallengeState {
+  action?: string;
+}
+
+interface RedoEntry extends HistoryEntry {
+  id: string;
+}
+
 export interface SavedGame {
   data: GameState;
-  undoStack: ChallengeState[];
+  undoStack: HistoryEntry[];
+  redoStack?: RedoEntry[];
   challengesHidden?: boolean;
 }
 
 export class GameService {
   private data: GameState;
-  private undoStack: ChallengeState[];
+  private undoStack: HistoryEntry[];
+  private redoStack: RedoEntry[];
   private challengesHidden: boolean;
 
   constructor(
@@ -32,6 +43,7 @@ export class GameService {
   ) {
     this.data = structuredClone(savedGame.data);
     this.undoStack = structuredClone(savedGame.undoStack);
+    this.redoStack = structuredClone(savedGame.redoStack ?? []);
     this.challengesHidden = savedGame.challengesHidden ?? false;
   }
 
@@ -39,36 +51,44 @@ export class GameService {
     const savedGame = await this.reload();
     this.data = structuredClone(savedGame.data);
     this.undoStack = structuredClone(savedGame.undoStack);
+    this.redoStack = structuredClone(savedGame.redoStack ?? []);
     this.challengesHidden = savedGame.challengesHidden ?? false;
   }
 
   private async saveToFile(): Promise<void> {
-    await this.persist({data: this.data, undoStack: this.undoStack, challengesHidden: this.challengesHidden});
+    await this.persist({
+      data: this.data,
+      undoStack: this.undoStack,
+      redoStack: this.redoStack,
+      challengesHidden: this.challengesHidden
+    });
   }
 
   public async initializeNewGame(): Promise<void> {
     const data = await fs.readFile(this.defaultFile, 'utf-8');
     this.data = JSON.parse(data);
     this.undoStack = [];
+    this.redoStack = [];
 
     for (let i = 0; i < ACTIVE_DECK_SIZE; i++) {
-      this.drawCard(this.data.challenges);
+      this.drawChallenge();
     }
 
     await this.saveToFile();
   }
 
-  private saveGameState(): void {
-    const snapshot: ChallengeState = {
-      challenges: JSON.parse(JSON.stringify(this.data.challenges)),
-      battles: JSON.parse(JSON.stringify(this.data.battles))
+  private snapshot(action: string): HistoryEntry {
+    return {
+      action,
+      challenges: structuredClone(this.data.challenges),
+      battles: structuredClone(this.data.battles)
     };
+  }
 
-    this.undoStack.push(snapshot);
-
-    if (this.undoStack.length > MAX_UNDO) {
-      this.undoStack.shift();
-    }
+  private saveGameState(action: string): void {
+    this.undoStack.push(this.snapshot(action));
+    if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift();
+    this.redoStack = [];
   }
 
   public getChallenges(): Challenge[] {
@@ -92,38 +112,35 @@ export class GameService {
     return Object.values(this.data.regions);
   }
 
-  private drawCard(deck: Challenge[]): Challenge | null {
+  private pickInactiveCard(deck: Challenge[]): Challenge | undefined {
     const inactive = deck.filter(c => c.status === 'INACTIVE');
+    shuffle(inactive);
+    return inactive[0];
+  }
 
-    if (inactive.length > 0) {
-      shuffle(inactive);
-      const challenge = inactive[0];
-
-      const target = deck.find(c => c.id === challenge?.id);
-      if (target) {
-        target.status = 'ACTIVE';
-        return target;
-      }
-    }
-    return null;
+  private drawChallenge(): void {
+    const challenge = this.pickInactiveCard(this.data.challenges);
+    if (challenge) challenge.status = 'ACTIVE';
   }
 
   public async completeChallenge(id: number, team: Team): Promise<void> {
     const challenge = this.data.challenges.find(c => c.id === id);
 
     if (challenge && challenge.status === 'ACTIVE') {
-      this.saveGameState();
+      this.saveGameState(`complete “${challenge.name}” for ${team}`);
       challenge.status = 'COMPLETED';
       challenge.team = team;
-      this.drawCard(this.data.challenges);
+      this.drawChallenge();
       await this.saveToFile();
     }
   }
 
   public async startBattle(): Promise<Challenge | null> {
     if (this.challengesHidden) return null;
-    this.saveGameState();
-    const battle = this.drawCard(this.data.battles);
+    const battle = this.pickInactiveCard(this.data.battles);
+    if (!battle) return null;
+    this.saveGameState(`start “${battle.name}”`);
+    battle.status = 'ACTIVE';
     await this.saveToFile();
     return battle;
   }
@@ -132,7 +149,7 @@ export class GameService {
     const battle = this.data.battles.find(c => c.id === id);
 
     if (battle && battle.status === 'ACTIVE') {
-      this.saveGameState();
+      this.saveGameState(`award “${battle.name}” to ${team}`);
       battle.status = 'COMPLETED';
       battle.team = team;
       await this.saveToFile();
@@ -168,20 +185,33 @@ export class GameService {
     return this.undoStack.length > 0;
   }
 
+  public getRedoAction() {
+    const entry = this.redoStack.at(-1);
+    if (!entry || this.challengesHidden) return null;
+    return {id: entry.id, action: entry.action};
+  }
+
+  private async restore(entry: HistoryEntry): Promise<void> {
+    this.data.challenges = entry.challenges;
+    this.data.battles = entry.battles;
+    await this.saveToFile();
+  }
+
   public async undo(): Promise<boolean> {
-    if (!this.hasUndoHistory()) return false;
+    const previous = this.undoStack.pop();
+    if (!previous) return false;
+    this.redoStack.push({...this.snapshot(previous.action ?? 'repeat the previous action'), id: randomUUID()});
+    await this.restore(previous);
+    return true;
+  }
 
-    const prevState = this.undoStack.pop();
-
-    if (prevState) {
-      this.data.challenges = JSON.parse(JSON.stringify(prevState.challenges));
-      this.data.battles = JSON.parse(JSON.stringify(prevState.battles));
-
-      await this.saveToFile();
-      return true;
-    }
-
-    return false;
+  public async redo(expectedId?: string): Promise<boolean> {
+    const next = this.redoStack.at(-1);
+    if (!next || this.challengesHidden || (expectedId !== undefined && next.id !== expectedId)) return false;
+    this.redoStack.pop();
+    this.undoStack.push(this.snapshot(next.action ?? 'repeat the previous action'));
+    await this.restore(next);
+    return true;
   }
 
   public async swapActiveChallenge(deactivate: number, activate: number): Promise<void> {
@@ -189,7 +219,7 @@ export class GameService {
     const challenge2 = this.data.challenges.find(c => c.id === activate);
 
     if (challenge1?.status === 'ACTIVE' && challenge2?.status === 'INACTIVE') {
-      this.saveGameState();
+      this.saveGameState(`replace “${challenge1.name}” with “${challenge2.name}”`);
       challenge1.status = 'INACTIVE';
       challenge2.status = 'ACTIVE';
     }
@@ -199,6 +229,7 @@ export class GameService {
 
   public async clearUndoStack(): Promise<void> {
     this.undoStack = [];
+    this.redoStack = [];
     await this.saveToFile();
   }
 }

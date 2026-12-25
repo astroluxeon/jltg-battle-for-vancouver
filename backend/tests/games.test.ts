@@ -165,7 +165,7 @@ test('challenge visibility is scoped to a game and survives a restart', async t 
   assert.ok(before.challenges.length && before.battles.length);
 
   assert.equal((await toggle()).status, 403);
-  assert.deepEqual(await read(id), {regions: before.regions, challengesHidden: true, challenges: [], battles: []});
+  assert.deepEqual(await read(id), {regions: before.regions, challengesHidden: true, canRedo: false, challenges: [], battles: []});
   assert.deepEqual(await read(id, 'challenges'), []);
   assert.deepEqual(await read(id, 'battles'), []);
   assert.deepEqual(await read(otherId), other);
@@ -182,6 +182,60 @@ test('challenge visibility is scoped to a game and survives a restart', async t 
   assert.deepEqual(await read(id, 'undo'), {canUndo: false});
   assert.equal((await undo()).status, 204);
   assert.ok(store.getGame(id)!.getBattles().every(battle => battle.status === 'INACTIVE'));
+  const next = await read(id, 'redo');
+  assert.equal((await read(id)).canRedo, true);
+  assert.equal(await read(otherId, 'redo'), null);
+  const redo = () => fetch(`${base}/${id}/redo`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({actionId: next.id})
+  });
+  assert.equal((await redo()).status, 200);
+  assert.deepEqual(await read(id), before);
+  assert.equal((await redo()).status, 204);
+});
+
+test('redo restores the exact cards, survives a restart and rejects stale confirmations', async t => {
+  const {directory, dataFile, defaultFile, store} = await fixture();
+  t.after(() => fs.rm(directory, {recursive: true, force: true}));
+  const id = await store.createGame();
+  const otherId = await store.createGame();
+  const game = store.getGame(id)!;
+  const challenge = game.getChallenges().find(c => c.status === 'ACTIVE')!;
+  await game.completeChallenge(challenge.id, 'RED');
+  const cards = structuredClone(game.getChallenges());
+  const battle = await game.startBattle();
+  assert.ok(battle);
+  await game.undo();
+  const first = game.getRedoAction()!;
+  assert.ok(first.action?.includes(battle.name));
+  await game.undo();
+  const restarted = new GameStore(dataFile, defaultFile);
+  const loaded = (await restarted.loadGame(id))!;
+  assert.equal((await restarted.loadGame(otherId))!.getRedoAction(), null);
+  assert.equal(await loaded.redo(first.id), false);
+  assert.equal(await loaded.redo(), true);
+  assert.deepEqual(loaded.getChallenges(), cards);
+  await loaded.lockRegion('fraserview', 'BATTLE');
+  assert.equal(await loaded.redo(first.id), true);
+  assert.deepEqual(loaded.getBattles().find(b => b.status === 'ACTIVE'), battle);
+  assert.equal(loaded.getRegions().find(r => r.id === 'fraserview')!.lock, 'BATTLE');
+  assert.equal(await loaded.redo(), false);
+  await loaded.undo();
+  await loaded.toggleChallengeVisibility();
+  assert.equal(await loaded.redo(), false);
+  await loaded.toggleChallengeVisibility();
+  assert.equal(loaded.getRedoAction()?.action, first.action);
+  assert.equal(await loaded.redo(first.id), false);
+  await loaded.startBattle();
+  assert.equal(loaded.getRedoAction(), null);
+  await loaded.undo();
+  await loaded.clearUndoStack();
+  assert.equal(loaded.getRedoAction(), null);
+  await loaded.startBattle();
+  await loaded.undo();
+  await loaded.initializeNewGame();
+  assert.equal(loaded.getRedoAction(), null);
 });
 
 test('API creates games and scopes data, edits and resets to the requested game', async t => {

@@ -1,4 +1,6 @@
-import {useCallback, useState} from 'react'
+import {useCallback, useEffect, useState} from 'react'
+import {io} from 'socket.io-client';
+import type {GameUpdate} from '../../shared/types';
 import {SERVER_URL} from './config';
 import './App.css'
 import Map from './Map';
@@ -8,6 +10,7 @@ import {forgetGame} from './game-session';
 
 function App() {
   const [gameId, setGameId] = useState<string | null>(null);
+  const [game, setGame] = useState<GameUpdate | null>(null);
   const [activeTab, setActiveTab] = useState<'map' | 'challenges'>('map');
   const API_BASE_URL = `${SERVER_URL}/api/games/${encodeURIComponent(gameId ?? '')}`;
 
@@ -15,6 +18,15 @@ function App() {
     setActiveTab('map');
     setGameId(id);
   }, []);
+
+  useEffect(() => {
+    if (!gameId) return;
+    const socket = io(SERVER_URL, {auth: {gameId}});
+    socket.on('gameStateUpdate', setGame);
+    return () => {
+      socket.disconnect();
+    };
+  }, [gameId]);
 
   const handleReset = () => {
     const keyword = window.prompt("To reset the game, enter \"bloodorange\" below:");
@@ -54,6 +66,29 @@ function App() {
       if (response.status === 204) alert("Undo history is empty.");
     } catch {
       alert("Unable to undo. Please try again.");
+    }
+  };
+
+  const handleRedo = async () => {
+    const url = `${API_BASE_URL}/redo`;
+    try {
+      const history = await fetch(url, {cache: 'no-store'});
+      if (!history.ok) throw new Error('Unable to check redo history.');
+      const next = await history.json();
+      if (!next) {
+        alert("Redo history is empty.");
+        return;
+      }
+      if (!window.confirm(`Redo this action?\n\n${next.action}`)) return;
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({actionId: next.id})
+      });
+      if (!response.ok) throw new Error('Unable to redo the action.');
+      if (response.status === 204) alert("This action is no longer available to redo.");
+    } catch {
+      alert("Unable to redo. Please try again.");
     }
   };
 
@@ -105,6 +140,7 @@ function App() {
           <p className="current-game-id">Game ID: <strong>{gameId}</strong></p>
           <button onClick={() => {
             forgetGame(gameId);
+            setGame(null);
             setGameId(null);
           }}>Switch Game</button>
         </div>
@@ -143,46 +179,21 @@ function App() {
           </button>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 8px' }}>
+        <div className="game-actions">
           <button
             onClick={() => window.open('https://docs.google.com/document/d/1uHxpWV_sGMHQ17T4hG_Qxm5JjJ_uNXeDSoafO_Ndc8Q/edit?usp=sharing', '_blank', 'noopener,noreferrer')}
-            style={{
-              backgroundColor: '#c7dbf0', color: '#2563eb', padding: '6px 12px',
-              borderRadius: '9999px', border: 'none', cursor: 'pointer',
-              fontWeight: '700', fontSize: '12px'
-            }}
           >
-            📄 Rules
+            <span aria-hidden="true">📄 </span>Rules
           </button>
-
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button
-              onClick={handleUndo}
-              style={{
-                backgroundColor: '#c7dbf0', color: '#2563eb', padding: '6px 12px',
-                borderRadius: '9999px', border: 'none', cursor: 'pointer',
-                fontWeight: '700', fontSize: '12px'
-              }}
-            >
-              ↩️ Undo
-            </button>
-            <button
-              onClick={handleReset}
-              style={{
-                backgroundColor: '#fee2e2', color: '#dc2626', padding: '6px 12px',
-                borderRadius: '9999px', border: 'none', cursor: 'pointer',
-                fontWeight: '700', fontSize: '12px'
-              }}
-            >
-              ⚠️ Reset Game
-            </button>
-          </div>
+          <button onClick={handleUndo}><span aria-hidden="true">↩️ </span>Undo</button>
+          <button onClick={handleRedo} disabled={!game?.canRedo}><span aria-hidden="true">↪️ </span>Redo</button>
+          <button className="game-reset" onClick={handleReset}><span aria-hidden="true">⚠️ </span>Reset Game</button>
         </div>
       </div>
 
       <div style={{ width: '95%', maxWidth: '1000px', boxSizing: 'border-box', flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
-        {activeTab === 'map' && <Map key={gameId} gameId={gameId} />}
-        {activeTab === 'challenges' && <Challenges key={gameId} gameId={gameId} />}
+        {activeTab === 'map' && <Map key={gameId} gameId={gameId} regions={game?.regions ?? []} />}
+        {activeTab === 'challenges' && <Challenges key={gameId} gameId={gameId} game={game} />}
       </div>
       <br />
     </div>

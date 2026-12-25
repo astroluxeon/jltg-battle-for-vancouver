@@ -4,7 +4,7 @@ import {Server} from 'socket.io';
 import cors from 'cors';
 import {GameService} from './game-service';
 import {GameStore} from './game-store';
-import {Team, Lock} from "../../shared/types";
+import {Team, Lock, GameUpdate} from "../../shared/types";
 import {normalizeGameId} from '../../shared/game-id';
 
 export function createGameServer(gameStore: GameStore) {
@@ -22,9 +22,10 @@ export function createGameServer(gameStore: GameStore) {
   app.use(cors());
   app.use(express.json());
 
-  const getGameState = (gameService: GameService) => ({
+  const getGameState = (gameService: GameService): GameUpdate => ({
     regions: gameService.getRegions(),
     challengesHidden: gameService.areChallengesHidden(),
+    canRedo: gameService.getRedoAction() !== null,
     challenges: gameService.getChallenges(),
     battles: gameService.getBattles()
   });
@@ -86,6 +87,17 @@ export function createGameServer(gameStore: GameStore) {
     res.sendStatus(200);
   });
 
+  games.get('/redo', (_req: Request, res: Response) => {
+    res.set('Cache-Control', 'no-store').json(res.locals.gameService.getRedoAction());
+  });
+
+  games.post('/redo', async (req: Request, res: Response) => {
+    const gameService: GameService = res.locals.gameService;
+    if (!await gameService.redo(req.body?.actionId)) return res.sendStatus(204);
+    pushGameState(req);
+    res.sendStatus(200);
+  });
+
   games.post('/battles/new', async (req: Request, res: Response) => {
     const gameService: GameService = res.locals.gameService;
     if (gameService.areChallengesHidden()) return res.sendStatus(409);
@@ -112,6 +124,7 @@ export function createGameServer(gameStore: GameStore) {
       res.status(403).send("Unauthorized reset attempt.");
     } else if (resetKey === 'lemon') {
       await gameService.clearUndoStack();
+      pushGameState(req);
       res.status(403).send("Unauthorized reset attempt.");
     } else if (resetKey === 'lime') {
       await gameService.toggleChallengeVisibility();

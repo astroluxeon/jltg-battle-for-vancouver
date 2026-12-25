@@ -1,24 +1,9 @@
-import {useEffect, useState} from 'react';
-import {io} from 'socket.io-client';
-import {Challenge, ChallengeState, Team} from '../../shared/types';
+import {Challenge, GameUpdate, Team} from '../../shared/types';
 import {SERVER_URL} from './config';
 
-export default function Challenges({gameId}: {gameId: string}) {
+export default function Challenges({gameId, game}: {gameId: string; game: GameUpdate | null}) {
   const API_BASE_URL = `${SERVER_URL}/api/games/${encodeURIComponent(gameId)}`;
-  const [state, setState] = useState<ChallengeState & {challengesHidden: boolean}>({
-    challenges: [], battles: [], challengesHidden: true
-  });
-  const {challenges, battles, challengesHidden} = state;
-
-  useEffect(() => {
-    const socket = io(SERVER_URL, {auth: {gameId}});
-
-    socket.on('gameStateUpdate', setState);
-
-    return () => {
-      socket.disconnect();
-    };
-  }, [gameId]);
+  const {challenges, battles, challengesHidden} = game ?? {challenges: [], battles: [], challengesHidden: true};
 
   const handleCompleteChallenge = (challenge: Challenge, team: Team) => {
     fetch(`${API_BASE_URL}/challenges/${challenge.id}?team=${team}`, { method: 'POST' });
