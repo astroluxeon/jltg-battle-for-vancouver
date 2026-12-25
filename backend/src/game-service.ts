@@ -75,12 +75,16 @@ export class GameService {
     });
   }
 
-  public async initializeNewGame(): Promise<void> {
-    const data = await fs.readFile(this.defaultFile, 'utf-8');
-    this.data = JSON.parse(data);
+  private clearHistory(): void {
     this.undoStack = [];
     this.redoStack = [];
     this.gameLog = [];
+  }
+
+  public async initializeNewGame(): Promise<void> {
+    const data = await fs.readFile(this.defaultFile, 'utf-8');
+    this.data = JSON.parse(data);
+    this.clearHistory();
 
     for (let i = 0; i < ACTIVE_DECK_SIZE; i++) {
       this.drawChallenge();
@@ -286,8 +290,7 @@ export class GameService {
   }
 
   public async clearUndoStack(): Promise<void> {
-    this.undoStack = [];
-    this.redoStack = [];
+    this.clearHistory();
     await this.saveToFile();
   }
 }

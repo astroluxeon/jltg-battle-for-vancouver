@@ -221,12 +221,17 @@ test('challenge visibility is scoped to a game and survives a restart', async t 
   const withHistory = await read(id);
   assert.equal(withHistory.canUndo, true);
   assert.equal(withHistory.canRedo, true);
+  assert.equal(withHistory.logSize, 5);
+  await fetch(`${base}/${otherId}/regions/downtown/claim?team=BLUE`, {method: 'POST'});
+  const otherLog = await read(otherId, 'log');
   assert.equal((await fetch(`${base}/${id}/reset`, {method: 'POST', headers: {'Reset-Key': 'lemon'}})).status, 403);
-  assert.deepEqual(await read(id), {...withHistory, canUndo: false, canRedo: false});
+  assert.deepEqual(await read(id), {...withHistory, canUndo: false, canRedo: false, logSize: 0});
+  assert.deepEqual(await read(id, 'log'), []);
+  assert.deepEqual(await read(otherId, 'log'), otherLog);
   const cleared = await new GameStore(dataFile, defaultFile).loadGame(id);
   assert.equal(cleared?.getUndoAction(), null);
   assert.equal(cleared?.getRedoAction(), null);
-  assert.deepEqual(cleared?.getGameLog(), await read(id, 'log'));
+  assert.deepEqual(cleared?.getGameLog(), []);
 });
 
 test('redo restores the exact cards, survives a restart and rejects stale confirmations', async t => {
@@ -325,6 +330,7 @@ test('only effective changes count toward the 20-action limit and invalidate red
   await game.lockRegion('missing', 'LOCK');
   assert.deepEqual(game.getRedoAction(), next);
   assert.equal(game.getLogSize(), 42);
+  assert.equal(game.getGameLog()[0]?.action, 'Victoria-Fraserview claimed by RED');
   assert.equal(await game.redo(), true);
   await game.claimRegion('fraserview', 'RED');
   assert.ok(game.getRedoAction());

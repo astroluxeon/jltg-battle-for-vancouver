@@ -12,7 +12,7 @@ import {forgetGame} from './game-session';
 function App() {
   const [gameId, setGameId] = useState<string | null>(null);
   const [game, setGame] = useState<GameUpdate | null>(null);
-  const [activeTab, setActiveTab] = useState<'Map' | 'Challenges' | 'Game Log'>('Map');
+  const [activeTab, setActiveTab] = useState<'Map' | 'Challenges' | 'Log'>('Map');
   const API_BASE_URL = `${SERVER_URL}/api/games/${encodeURIComponent(gameId ?? '')}`;
 
   const selectGame = useCallback((id: string) => {
@@ -125,7 +125,7 @@ function App() {
           }}>Switch Game</button>
         </div>
         <nav className="game-tabs" aria-label="Game views">
-          {(['Map', 'Challenges', 'Game Log'] as const).map(tab => (
+          {(['Map', 'Challenges', 'Log'] as const).map(tab => (
             <button key={tab} aria-pressed={activeTab === tab} onClick={() => setActiveTab(tab)}>
               {tab}
             </button>
@@ -147,7 +147,7 @@ function App() {
       <div style={{ width: '95%', maxWidth: '1000px', boxSizing: 'border-box', flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
         {activeTab === 'Map' && <Map key={gameId} gameId={gameId} regions={game?.regions ?? []} />}
         {activeTab === 'Challenges' && <Challenges key={gameId} gameId={gameId} game={game} />}
-        {activeTab === 'Game Log' && game && (
+        {activeTab === 'Log' && game && (
           <GameLog key={String(game.challengesHidden)} url={`${API_BASE_URL}/log`} logSize={game.logSize} />
         )}
       </div>
