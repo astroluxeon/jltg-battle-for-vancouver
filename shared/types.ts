@@ -17,7 +17,13 @@ export interface ChallengeState {
 export interface GameUpdate extends ChallengeState {
   regions: Region[];
   challengesHidden: boolean;
+  canUndo: boolean;
   canRedo: boolean;
+}
+
+export interface HistoryAction {
+  id: string;
+  action: string;
 }
 
 export interface Region {

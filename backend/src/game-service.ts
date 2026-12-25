@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import {randomUUID} from 'node:crypto';
-import {GameState, Region, Challenge, Team, Lock, ChallengeState} from '../../shared/types';
+import {GameState, Region, Challenge, Team, Lock, ChallengeState, HistoryAction} from '../../shared/types';
 
 const DEFAULT_FILE = path.join(process.cwd(), 'game-default.json');
 const ACTIVE_DECK_SIZE = 6;
@@ -14,25 +14,32 @@ function shuffle<T>(array: T[]): void {
   }
 }
 
-interface HistoryEntry extends ChallengeState {
+interface SavedHistoryEntry extends ChallengeState {
+  id?: string;
   action?: string;
 }
 
-interface RedoEntry extends HistoryEntry {
-  id: string;
+type HistoryEntry = ChallengeState & HistoryAction;
+
+function loadHistory(entries: SavedHistoryEntry[]): HistoryEntry[] {
+  return structuredClone(entries).map(entry => ({
+    ...entry,
+    id: entry.id ?? randomUUID(),
+    action: entry.action ?? 'Previous action'
+  }));
 }
 
 export interface SavedGame {
   data: GameState;
-  undoStack: HistoryEntry[];
-  redoStack?: RedoEntry[];
+  undoStack: SavedHistoryEntry[];
+  redoStack?: SavedHistoryEntry[];
   challengesHidden?: boolean;
 }
 
 export class GameService {
   private data: GameState;
   private undoStack: HistoryEntry[];
-  private redoStack: RedoEntry[];
+  private redoStack: HistoryEntry[];
   private challengesHidden: boolean;
 
   constructor(
@@ -42,16 +49,16 @@ export class GameService {
     private readonly defaultFile = DEFAULT_FILE
   ) {
     this.data = structuredClone(savedGame.data);
-    this.undoStack = structuredClone(savedGame.undoStack);
-    this.redoStack = structuredClone(savedGame.redoStack ?? []);
+    this.undoStack = loadHistory(savedGame.undoStack);
+    this.redoStack = loadHistory(savedGame.redoStack ?? []);
     this.challengesHidden = savedGame.challengesHidden ?? false;
   }
 
   public async loadFromFile(): Promise<void> {
     const savedGame = await this.reload();
     this.data = structuredClone(savedGame.data);
-    this.undoStack = structuredClone(savedGame.undoStack);
-    this.redoStack = structuredClone(savedGame.redoStack ?? []);
+    this.undoStack = loadHistory(savedGame.undoStack);
+    this.redoStack = loadHistory(savedGame.redoStack ?? []);
     this.challengesHidden = savedGame.challengesHidden ?? false;
   }
 
@@ -79,6 +86,7 @@ export class GameService {
 
   private snapshot(action: string): HistoryEntry {
     return {
+      id: randomUUID(),
       action,
       challenges: structuredClone(this.data.challenges),
       battles: structuredClone(this.data.battles)
@@ -185,7 +193,13 @@ export class GameService {
     return this.undoStack.length > 0;
   }
 
-  public getRedoAction() {
+  public getUndoAction(): HistoryAction | null {
+    const entry = this.undoStack.at(-1);
+    if (!entry) return null;
+    return {id: entry.id, action: this.challengesHidden ? 'Previous action' : entry.action};
+  }
+
+  public getRedoAction(): HistoryAction | null {
     const entry = this.redoStack.at(-1);
     if (!entry || this.challengesHidden) return null;
     return {id: entry.id, action: entry.action};
@@ -197,10 +211,11 @@ export class GameService {
     await this.saveToFile();
   }
 
-  public async undo(): Promise<boolean> {
-    const previous = this.undoStack.pop();
-    if (!previous) return false;
-    this.redoStack.push({...this.snapshot(previous.action ?? 'repeat the previous action'), id: randomUUID()});
+  public async undo(expectedId?: string): Promise<boolean> {
+    const previous = this.undoStack.at(-1);
+    if (!previous || (expectedId !== undefined && previous.id !== expectedId)) return false;
+    this.undoStack.pop();
+    this.redoStack.push(this.snapshot(previous.action));
     await this.restore(previous);
     return true;
   }
@@ -209,7 +224,7 @@ export class GameService {
     const next = this.redoStack.at(-1);
     if (!next || this.challengesHidden || (expectedId !== undefined && next.id !== expectedId)) return false;
     this.redoStack.pop();
-    this.undoStack.push(this.snapshot(next.action ?? 'repeat the previous action'));
+    this.undoStack.push(this.snapshot(next.action));
     await this.restore(next);
     return true;
   }

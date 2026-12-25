@@ -25,6 +25,7 @@ export function createGameServer(gameStore: GameStore) {
   const getGameState = (gameService: GameService): GameUpdate => ({
     regions: gameService.getRegions(),
     challengesHidden: gameService.areChallengesHidden(),
+    canUndo: gameService.hasUndoHistory(),
     canRedo: gameService.getRedoAction() !== null,
     challenges: gameService.getChallenges(),
     battles: gameService.getBattles()
@@ -77,12 +78,14 @@ export function createGameServer(gameStore: GameStore) {
   games.get('/battles', (_req: Request, res: Response) => res.json(res.locals.gameService.getBattles()));
 
   games.get('/undo', (_req: Request, res: Response) => {
-    res.set('Cache-Control', 'no-store').json({canUndo: res.locals.gameService.hasUndoHistory()});
+    const gameService: GameService = res.locals.gameService;
+    const entry = gameService.getUndoAction();
+    res.set('Cache-Control', 'no-store').json({canUndo: !!entry, ...entry});
   });
 
   games.post('/undo', async (req: Request, res: Response) => {
     const gameService: GameService = res.locals.gameService;
-    if (!await gameService.undo()) return res.sendStatus(204);
+    if (!await gameService.undo(req.body?.actionId)) return res.sendStatus(204);
     pushGameState(req);
     res.sendStatus(200);
   });

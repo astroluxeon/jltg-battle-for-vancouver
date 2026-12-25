@@ -49,46 +49,25 @@ function App() {
     }
   };
 
-  const handleUndo = async () => {
-    const url = `${API_BASE_URL}/undo`;
+  const handleHistory = async (command: 'Undo' | 'Redo') => {
+    const operation = command.toLowerCase();
+    const url = `${API_BASE_URL}/${operation}`;
     try {
       const history = await fetch(url, {cache: 'no-store'});
-      if (!history.ok) throw new Error('Unable to check undo history.');
-      const {canUndo} = await history.json();
-      if (!canUndo) {
-        alert("Undo history is empty.");
-        return;
-      }
-
-      if (!window.confirm("Are you sure you want to undo the previous action?")) return;
-      const response = await fetch(url, {method: 'POST'});
-      if (!response.ok) throw new Error('Unable to undo the previous action.');
-      if (response.status === 204) alert("Undo history is empty.");
-    } catch {
-      alert("Unable to undo. Please try again.");
-    }
-  };
-
-  const handleRedo = async () => {
-    const url = `${API_BASE_URL}/redo`;
-    try {
-      const history = await fetch(url, {cache: 'no-store'});
-      if (!history.ok) throw new Error('Unable to check redo history.');
+      if (!history.ok) throw new Error('Unable to check history.');
       const next = await history.json();
-      if (!next) {
-        alert("Redo history is empty.");
-        return;
-      }
-      if (!window.confirm(`Redo this action?\n\n${next.action}`)) return;
+      if (!next?.action) return;
+      const action = next.action.charAt(0).toUpperCase() + next.action.slice(1);
+      if (!window.confirm(`${command} this action?\n\n${action}`)) return;
       const response = await fetch(url, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({actionId: next.id})
       });
-      if (!response.ok) throw new Error('Unable to redo the action.');
-      if (response.status === 204) alert("This action is no longer available to redo.");
+      if (!response.ok) throw new Error('Unable to update history.');
+      if (response.status === 204) alert(`This action is no longer available to ${operation}.`);
     } catch {
-      alert("Unable to redo. Please try again.");
+      alert(`Unable to ${operation}. Please try again.`);
     }
   };
 
@@ -185,8 +164,8 @@ function App() {
           >
             <span aria-hidden="true">📄 </span>Rules
           </button>
-          <button onClick={handleUndo}><span aria-hidden="true">↩️ </span>Undo</button>
-          <button onClick={handleRedo} disabled={!game?.canRedo}><span aria-hidden="true">↪️ </span>Redo</button>
+          <button onClick={() => handleHistory('Undo')} disabled={!game?.canUndo}><span aria-hidden="true">↩️ </span>Undo</button>
+          <button onClick={() => handleHistory('Redo')} disabled={!game?.canRedo}><span aria-hidden="true">↪️ </span>Redo</button>
           <button className="game-reset" onClick={handleReset}><span aria-hidden="true">⚠️ </span>Reset Game</button>
         </div>
       </div>

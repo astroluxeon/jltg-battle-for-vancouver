@@ -158,14 +158,19 @@ test('challenge visibility is scoped to a game and survives a restart', async t 
   const toggle = () => fetch(`${base}/${id}/reset`, {method: 'POST', headers: {'Reset-Key': 'lime'}});
   assert.deepEqual(await read(id, 'undo'), {canUndo: false});
   await fetch(`${base}/${id}/battles/new`, {method: 'POST'});
-  assert.deepEqual(await read(id, 'undo'), {canUndo: true});
+  const previous = await read(id, 'undo');
+  assert.equal(previous.canUndo, true);
+  assert.ok(previous.action.includes(store.getGame(id)!.getBattles().find(b => b.status === 'ACTIVE')!.name));
   assert.deepEqual(await read(otherId, 'undo'), {canUndo: false});
   const before = await read(id);
   const other = await read(otherId);
   assert.ok(before.challenges.length && before.battles.length);
 
   assert.equal((await toggle()).status, 403);
-  assert.deepEqual(await read(id), {regions: before.regions, challengesHidden: true, canRedo: false, challenges: [], battles: []});
+  assert.deepEqual(await read(id), {
+    regions: before.regions, challengesHidden: true, canUndo: true, canRedo: false, challenges: [], battles: []
+  });
+  assert.equal((await read(id, 'undo')).action, 'Previous action');
   assert.deepEqual(await read(id, 'challenges'), []);
   assert.deepEqual(await read(id, 'battles'), []);
   assert.deepEqual(await read(otherId), other);
@@ -177,7 +182,11 @@ test('challenge visibility is scoped to a game and survives a restart', async t 
 
   assert.equal((await toggle()).status, 403);
   assert.deepEqual(await read(id), before);
-  const undo = () => fetch(`${base}/${id}/undo`, {method: 'POST'});
+  const undo = () => fetch(`${base}/${id}/undo`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({actionId: previous.id})
+  });
   assert.equal((await undo()).status, 200);
   assert.deepEqual(await read(id, 'undo'), {canUndo: false});
   assert.equal((await undo()).status, 204);
@@ -193,6 +202,19 @@ test('challenge visibility is scoped to a game and survives a restart', async t 
   assert.equal((await redo()).status, 200);
   assert.deepEqual(await read(id), before);
   assert.equal((await redo()).status, 204);
+  assert.equal((await undo()).status, 204);
+  assert.deepEqual(await read(id), before);
+
+  await fetch(`${base}/${id}/battles/new`, {method: 'POST'});
+  await fetch(`${base}/${id}/undo`, {method: 'POST'});
+  const withHistory = await read(id);
+  assert.equal(withHistory.canUndo, true);
+  assert.equal(withHistory.canRedo, true);
+  assert.equal((await fetch(`${base}/${id}/reset`, {method: 'POST', headers: {'Reset-Key': 'lemon'}})).status, 403);
+  assert.deepEqual(await read(id), {...withHistory, canUndo: false, canRedo: false});
+  const cleared = await new GameStore(dataFile, defaultFile).loadGame(id);
+  assert.equal(cleared?.getUndoAction(), null);
+  assert.equal(cleared?.getRedoAction(), null);
 });
 
 test('redo restores the exact cards, survives a restart and rejects stale confirmations', async t => {
